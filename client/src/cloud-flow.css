@@ -1,0 +1,15 @@
+.cloud-flow{position:absolute;bottom:0;left:0;width:100%;height:min(52vh,480px);pointer-events:none;opacity:.85;mask-image:linear-gradient(transparent,#000 42%);mix-blend-mode:screen}
+.cosmic-atmosphere:has(.cloud-flow) .cosmic-fog{display:none}
+[data-screen=classroom] .cloud-flow{opacity:.35;height:230px}
+@media(max-width:600px){.cloud-flow{height:35vh;opacity:.65}}
+
+/* cloud-layer-fix */
+.cosmic-atmosphere > .cosmic-background {
+    z-index: 0;
+}
+.cosmic-atmosphere > .cloud-flow {
+    z-index: 1;
+}
+.cosmic-atmosphere > .cosmic-stars {
+    z-index: 2;
+}
