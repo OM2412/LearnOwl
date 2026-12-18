@@ -1,0 +1,22 @@
+﻿
+# Local credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.key
+*.pem
+
+# Dependencies and generated files
+node_modules/
+dist/
+coverage/
+.vite/
+*.tsbuildinfo
+*.log
+
+# Local backups and uploads
+backups/
+backup*/
+uploads/
+recordings/
