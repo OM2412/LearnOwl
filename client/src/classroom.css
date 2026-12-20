@@ -1,0 +1,83 @@
+.workspace:has(.om-room) :is(.intro,.prototype-notice,.workspace-footer),.om-room~.lesson-grid,.om-room~.owl-columns{display:none}
+.om-room.ot-box{margin:10px auto;padding:clamp(12px,2vw,22px);width:100%;max-width:1250px}
+.om-room [hidden]{display:none!important}
+.om-room header{margin-bottom:10px}
+.om-room header code{font-size:1.35rem}
+.om-room nav,.om-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.om-room nav{padding-bottom:12px;border-bottom:1px solid #494e77}
+.om-room nav button[aria-pressed=true]{background:#94ecff;color:#081532;font-weight:700}
+.om-tools summary{padding:10px;list-style-position:inside}
+.om-tools details[open]{background:#101935;border-radius:12px;padding:10px;max-width:100%}
+.om-tools label,.om-tools select{display:block;margin:8px 0;max-width:100%;color:white}
+.om-tools select{padding:9px;background:#182645;border-radius:8px}
+.om-tools dialog{width:min(385px,85vw);box-sizing:border-box;border:1px solid #807cc6;border-radius:24px;padding:24px;background:linear-gradient(145deg,#292450,#0c142e);color:white}
+.om-tools dialog::backdrop{background:#050923ba;backdrop-filter:blur(4px)}
+.om-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(300px,1fr);gap:16px;margin-top:12px}
+.om-stage,.om-chat,.om-tools{min-width:0;max-width:100%}
+.om-room .vb{margin:0;padding:14px}
+.om-chat{background:#131b36;border-radius:18px;padding:16px;align-self:start;box-sizing:border-box;max-height:72vh;overflow:auto}
+.om-chat article{padding-top:6px}
+.om-chat form{position:sticky;bottom:0;padding:6px 0;background:#131b36}
+.om-chat textarea{min-height:76px}
+.om-room .ot-voice{margin:8px 0}
+.om-room .ot-voice small{flex:1 1 180px;font-size:12px}
+.om-room .ot-line{gap:6px;margin:8px 0}
+.om-room .vb progress{margin:4px 0 10px}
+.om-room .vb-frame code{margin:4px auto 10px}
+.om-room .vb-frame p{margin:8px auto}
+.om-room .ot-question{max-height:100px;overflow:auto}
+.om-room summary{cursor:pointer}
+.om-room button{padding:9px 12px}
+.om-room:has(.om-sheet)~.lesson-grid,.om-room:has(.om-sheet)~.owl-columns{display:grid}
+@media(max-width:820px){
+.om-grid{display:flex;flex-direction:column;gap:10px}
+.om-chat{width:100%;max-height:none;overflow:visible;padding:12px}
+.om-room .om-face{width:62px}
+.om-room button{font-size:14px;padding:8px}
+.om-room .vb-side{min-height:62px}
+.om-room .vb-frame code{font-size:22px}
+.om-room .ot-voice small{flex-basis:100%}
+.om-room .om-tools{font-size:14px}
+.om-room .vb{padding:10px}
+.om-room .om-chat form{position:static}
+.om-room nav{gap:5px}
+.om-room .ot-voice{gap:6px}
+.om-room .om-grid:has(article) .om-chat{order:-1}
+}
+
+.om-jump{display:none}
+@media(max-width:820px){.om-jump{display:flex;gap:6px;position:sticky;top:0;z-index:4;background:#101830;padding:6px 0}.om-stage{scroll-margin-top:60px}.om-room nav button{flex:1 1 40%}}
+
+.om-room .vb-frame p{font-size:1rem;line-height:1.45}
+.om-room .vb-side{min-height:68px;padding:6px}
+.om-room .vb-frame code{font-size:clamp(20px,2.3vw,28px)}
+.om-room .vb .ot-line small:empty{display:none}
+.om-room .vb .ot-line{margin:5px 0}
+.om-room .om-stage .ot-voice{margin-bottom:0}
+.workspace:has(.om-room){padding-top:10px}
+@media(min-width:821px){.om-room.ot-box{padding:15px}.om-room nav{padding-bottom:8px}.om-room .om-grid{margin-top:8px}}
+
+
+.om-room .om-grid{grid-template-columns:minmax(210px,23%) minmax(0,1fr) minmax(265px,29%);align-items:start;gap:14px}
+.om-room .om-stage{display:contents}
+.om-room .om-stage>.vb{grid-column:2;grid-row:1}
+.om-room .om-grid>.om-chat{grid-column:3;grid-row:1}
+.om-room .om-stage>.ot-voice{grid-column:1;grid-row:1;display:flex;align-content:start;align-items:center;justify-content:center;margin:0;padding:14px 12px 18px;box-sizing:border-box;border-radius:20px;border:1px solid #474575;background:radial-gradient(ellipse at 45% 20%,#28235880,transparent 70%),#090f26;gap:10px;overflow:hidden}
+.om-room .om-stage>.ot-voice>button{flex:1 1 92px}
+.om-room .om-stage>.ot-voice small{line-height:1.5;text-align:center}
+.om-room .om-stage>.ot-voice>p{margin:0}
+@media(min-width:821px) and (max-width:1050px){
+.om-room .om-grid{grid-template-columns:230px minmax(0,1fr)}
+.om-room .om-grid>.om-chat{grid-column:1/-1;grid-row:2;width:100%;max-height:none}
+}
+@media(max-width:820px){
+.om-room .om-stage{display:flex;flex-direction:column;gap:10px}
+.om-room .om-stage>.ot-voice{order:-1;display:grid;grid-template-columns:45% minmax(0,1fr);gap:6px 10px;padding:8px 12px}
+.om-room .om-stage>.ot-voice .om-orbit{grid-column:1;grid-row:1/4}
+.om-room .om-stage>.ot-voice button{grid-column:2}
+.om-room .om-stage>.ot-voice :is(small,p){grid-column:1/-1}
+.om-room .om-stage>.ot-voice button:only-of-type{grid-row:2}
+}
+
+.om-room .om-stage>.vb{margin:0}
+@media(max-width:820px){.om-room:has(.om-face[data-state=Speaking]) .om-jump{position:static}}

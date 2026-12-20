@@ -1,0 +1,8 @@
+.om-tools dialog:has(.guide-visual){width:min(680px,94vw);max-height:92svh;overflow:auto;padding:clamp(14px,3vw,26px)}
+.guide-visual{margin:12px 0}
+.guide-visual svg{display:block;width:100%;height:auto;font-family:system-ui,sans-serif}
+.guide-visual figcaption{font-size:.8rem;color:#cbd5f3;margin:8px 0}
+.gv-target{fill:none;stroke:#ffcc7c;stroke-width:3;stroke-dasharray:6 3}
+.om-room .gv-try{border-color:#ffcc7c;color:#ffe2b5;width:100%;margin:8px 0}
+.om-room[data-tour-focus="0"] .om-chat textarea,.om-room[data-tour-focus="1"] .nb input[type=file],.om-room[data-tour-focus="2"] .vb button:first-of-type,.om-room[data-tour-focus="3"] .ot-quiz{outline:3px solid #ffc979;outline-offset:4px;box-shadow:0 0 20px #ffc97955;scroll-margin:90px}
+@media(max-width:480px){.guide-visual{margin:10px -4px}.guide-visual figcaption{font-size:12px}.om-tools dialog:has(.guide-visual) .ot-line{justify-content:space-between}}

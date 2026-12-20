@@ -1,0 +1,19 @@
+.owl-lab,.owl-modes{color:#f2f3ff;width:min(1080px,94%);margin:1.5rem auto;overflow-wrap:anywhere}
+.owl-lab h1{font-size:clamp(1.8rem,4vw,3.2rem);line-height:1.15;margin:1rem 0 2rem}
+.owl-lab h2{font-size:1.4rem;margin:0 0 1.2rem}
+.owl-lab form,.owl-modes{display:flex;align-items:end;flex-wrap:wrap;gap:.75rem}
+.owl-lab label{flex:1 1 15rem;min-width:0}
+.owl-lab :is(input,select,button),.owl-modes button{font:inherit;color:#edf2ff;border:1px solid #6576a8;border-radius:14px;background:#101733;padding:.85rem 1rem;min-width:0;max-width:100%}
+.owl-lab input{flex:1 1 7rem;width:100%;display:block;margin-top:.4rem}
+.owl-lab :is(button,summary),.owl-modes button{cursor:pointer}
+.owl-lab button:hover,.owl-modes button:hover{border-color:#76efff}
+.owl-lab button.go,.owl-modes button[aria-pressed=true]{background:#86ecfb;color:#08132a;font-weight:700}
+.owl-columns{display:grid;grid-template-columns:1fr 1.25fr;gap:1.3rem;margin:2rem 0}
+.owl-panel{background:#10172fea;border:1px solid #414c75;border-radius:24px;min-width:0;padding:clamp(1rem,3vw,2rem)}
+.owl-lab li{font-size:1.3rem;padding:.65rem 0;color:#c5c9e8}
+.owl-lab li:last-child,.owl-lab strong{color:#87f5ff}
+.owl-lab small,.owl-lab strong{display:block;font-size:1rem;margin:.3rem 0}
+.owl-lab details button{margin:.75rem .5rem 0 0}
+.owl-lab p{line-height:1.6;margin:1rem 0;color:#d7ddfc}
+.owl-hint{border-left:3px solid #ab9bfa;padding-left:1rem}
+@media(max-width:760px){.owl-columns{grid-template-columns:1fr}.owl-modes button{flex:1;padding:.7rem}}
