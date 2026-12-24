@@ -38,17 +38,20 @@ export function review(input:string,c:Context,chosen?:Topic):{reply:Reply;advanc
     }
     if(!chosen&&/(?:\bhint\b|agla step|संकेत)/i.test(q))return {reply:explain('',c,'next'),cloud:false}
     const reply=explain(q,c,chosen)
-    return {reply,cloud:!chosen&&q.length<=320&&!/@|\d{7}|https?:|password|api key|system prompt|ignore.*instructions/i.test(q)}
+    return {reply,cloud:!chosen&&q.length<=320&&!/@|\d(?:[ ()-]{0,3}\d){6}|https?:|password|api key|system prompt|ignore[\s\S]*instructions/i.test(q)}
   }catch{return clarify()}
 }
 
 export function coach(value:unknown,c:Context):Reply|null{
-  if(!value||typeof value!=='object'||!('topic' in value)||!('style' in value))return null
-  const topic=value.topic as Topic
-  if(!topics.includes(topic)||topic==='solution'||topic==='verify')return null
-  if(value.style==='hint')return explain('',c,'next')
-  if(value.style==='example'&&['balance','brackets','variable','sign'].includes(topic))
-    return explain('again',{...c,previous:topic})
-  if(value.style==='example'||value.style==='concept')return explain('',c,topic)
+  if(!value||typeof value!=='object'||Array.isArray(value))return null
+  const keys=Object.keys(value)
+  if(keys.length!==2||!Object.hasOwn(value,'topic')||!Object.hasOwn(value,'style'))return null
+  const {topic,style}=value as {topic:unknown;style:unknown}
+  if(typeof topic!=='string'||!topics.includes(topic as Topic)||topic==='solution'||topic==='verify')return null
+  const chosen=topic as Topic
+  if(style==='hint')return explain('',c,'next')
+  if(style==='example'&&['balance','brackets','variable','sign'].includes(chosen))
+    return explain('again',{...c,previous:chosen})
+  if(style==='example'||style==='concept')return explain('',c,chosen)
   return null
 }
