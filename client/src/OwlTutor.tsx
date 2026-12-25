@@ -2,8 +2,8 @@ import Guide from './Guide'
 import './classroom.css'
 import {notebookFeedback} from './notebook-feedback'
 import Notebook from './Notebook'
+import {DEFAULT_READINESS, getReadiness, requestCoach as fetchCoach, type Readiness} from './api'
 import {review,coach} from './owl-core'
-import {transfer} from './owl-transfer'
 import {clearCounts,count,getCounts} from './owl-progress'
 import {useState,useEffect,useRef} from 'react'
 import {topics, topicName, type Reply} from './owl-dialogue'
@@ -18,25 +18,8 @@ function Quiz({topic,en,seed,ai}:{topic:Topic;en:boolean;seed:number;ai:boolean}
   const [answer,setAnswer]=useState('')
   const [tries,setTries]=useState(0)
   const [passed,setPassed]=useState(false)
-  const [aiTask,setAiTask]=useState<ReturnType<typeof challenge>|null>(null)
-  const [loading,setLoading]=useState(false)
-  const [failed,setFailed]=useState(false)
-  const currentRequest=useRef<AbortController|null>(null)
-  useEffect(()=>()=>currentRequest.current?.abort(),[])
-  const q=aiTask??challenge(topic,round,en)
-  async function generate(){
-    const c=new AbortController()
-    currentRequest.current=c
-    setLoading(true);setFailed(false)
-    try{
-      const res=await fetch('http://127.0.0.1:4317/exercise',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:topic,level:counts.reveal>counts.first?'support':'challenge'}),signal:AbortSignal.any([c.signal,AbortSignal.timeout(14000)])})
-      if(!res.ok)throw Error()
-      const task=transfer(topic,(await res.json()).params,en)
-      if(task.task===q.task)throw Error()
-      if(!c.signal.aborted){setAiTask(task);setPassed(false);setTries(0);setAnswer('')}
-    }catch{if(!c.signal.aborted)setFailed(true)}
-    finally{if(!c.signal.aborted)setLoading(false)}
-  }
+  const [unavailable,setUnavailable]=useState(false)
+  const q=challenge(topic,round,en)
   const say=(a:string,b:string)=>en?a:b
   function submit(value:string){
     if(!value.trim()||passed)return
@@ -50,7 +33,7 @@ function Quiz({topic,en,seed,ai}:{topic:Topic;en:boolean;seed:number;ai:boolean}
     setAnswer('')
   }
   return <div className="ot-quiz">
-    <small>{aiTask?'Qwen · '+say('Verified exercise','Verified sawaal'):say('Quick check','Ab tum batao')}</small><strong>{q.task}</strong>
+    <small>{say('Quick check','Ab tum batao')}</small><strong>{q.task}</strong>
     <small className="ot-record">{say('This topic · first try','Is topic mein · pehli koshish')} {counts.first} · {say('after hint','hint ke baad')} {counts.retry} · {say('revealed','jawab dekha')} {counts.reveal}</small>
     {!passed && (q.choices.length?<div className="ot-line">{q.choices.map(choice=><button type="button" key={choice} onClick={()=>submit(choice)}>{choice}</button>)}</div>:
       <form onSubmit={e=>{e.preventDefault();submit(answer)}}>
@@ -58,9 +41,9 @@ function Quiz({topic,en,seed,ai}:{topic:Topic;en:boolean;seed:number;ai:boolean}
         <button type="submit">{say('Check','Check karo')}</button>
       </form>)}
     <div role="status">{passed?(tries>2?say('Reviewed · ','Revision · '):say('Correct! ','Sahi! '))+q.answer:tries>1?say('Answer: ','Jawab: ')+q.answer+' · '+q.clue:tries?q.clue:''}</div>
-    {(passed||tries>1)&&<button type="button" disabled={loading} onClick={()=>{setAiTask(null);setFailed(false);setRound(round+1);setTries(0);setPassed(false);setAnswer('')}}>{say('New check','Agla sawaal')}</button>}
-    {ai&&topic!=='cancel'&&topic!=='zero'&&<button type="button" disabled={loading} onClick={()=>void generate()}>{loading?'…':say('Generate with Qwen','Qwen se sawaal banao')}</button>}
-    {failed&&<small role="status">{say('No new verified question. Keep this one or try again.','Naya verified sawaal nahi mila. Phir try karo.')}</small>}
+    {(passed||tries>1)&&<button type="button" onClick={()=>{setUnavailable(false);setRound(round+1);setTries(0);setPassed(false);setAnswer('')}}>{say('New check','Agla sawaal')}</button>}
+    {ai&&topic!=='cancel'&&topic!=='zero'&&<button type="button" onClick={()=>setUnavailable(true)}>{say('Remote exercise unavailable','Remote sawaal abhi available nahi')}</button>}
+    {unavailable&&<small role="status">{say('Remote exercise generation is not yet available. Use New check for verified local practice.','Remote sawaal abhi available nahi hai. Verified local practice ke liye Agla sawaal dabao.')}</small>}
   </div>
 }
 type Props={equation:string;english:boolean;feedback?:string}
@@ -70,38 +53,23 @@ export default function OwlTutor(props:Props){
   const [equation,setEquation]=useState(props.equation)
   const [notice,setNotice]=useState('')
   const [extra,setExtra]=useState<Reply|null>(null)
-  const [advice,setAdvice]=useState<Topic|null>(null)
   const [waiting,setWaiting]=useState(false)
-  const [service,setService]=useState({model:false,voice:false})
+  const [service,setService]=useState<Readiness>(()=>({...DEFAULT_READINESS}))
   const request=useRef<AbortController|null>(null)
   useEffect(()=>{
     const c=new AbortController()
-    if(['localhost','127.0.0.1'].includes(location.hostname)){
-      fetch('http://127.0.0.1:4317/ready',{signal:AbortSignal.any([c.signal,AbortSignal.timeout(2500)])})
-        .then(r=>r.json()).then(v=>{if(!c.signal.aborted)setService({model:v.model===true,voice:v.voice===true})}).catch(()=>{})
-    }
+    void getReadiness({signal:c.signal}).then(next=>{
+      if(!c.signal.aborted)setService(next)
+    })
     return ()=>{c.abort();request.current?.abort()}
   },[])
   useEffect(()=>()=>{request.current?.abort()},[en])
   function cancelPlan(){
     request.current?.abort()
     request.current=null
-    setAdvice(null)
     setExtra(null)
     setNotice('')
     setWaiting(false)
-  }
-  async function suggest(q:string){
-    const c=new AbortController()
-    request.current=c
-    setWaiting(true)
-    try{
-      const res=await fetch('http://127.0.0.1:4317/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:q}),signal:AbortSignal.any([c.signal,AbortSignal.timeout(14000)])})
-      if(!res.ok)return
-      const value=await res.json()
-      if(request.current===c&&topics.includes(value.topic))setAdvice(value.topic)
-    }catch{ /* Direct topic controls stay usable. */ }
-    finally{if(request.current===c)setWaiting(false)}
   }
   const [log,setLog]=useState<Turn[]>([])
   const [draft,setDraft]=useState('')
@@ -110,14 +78,17 @@ export default function OwlTutor(props:Props){
   const last=log.at(-1)
   const say=(a:string,b:string)=>en?a:b
   async function requestCoach(turn:Turn){
+    if(!service.coach)return
     cancelPlan()
     const c=new AbortController()
     request.current=c
     setWaiting(true)
     try{
-      const response=await fetch('http://127.0.0.1:4318/coach',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:turn.q.trim(),previous:turn.previous}),signal:AbortSignal.any([c.signal,AbortSignal.timeout(9500)])})
-      if(!response.ok)throw Error()
-      const note=coach(await response.json(),{english:en,equation})
+      const suggestion=await fetchCoach(
+        {text:turn.q.trim(),previous:turn.previous},
+        {signal:c.signal},
+      )
+      const note=coach(suggestion,{english:en,equation})
       if(c.signal.aborted)return
       if(note)setExtra(note)
       else setNotice(say('Which part do you mean? Pick a topic above.','Upar se apna topic chuno.'))
@@ -132,7 +103,6 @@ export default function OwlTutor(props:Props){
     const {reply:r,advance,cloud}=review(q,{english:en,equation,previous,feedback:equation===props.equation?props.feedback:undefined},topic)
     cancelPlan()
     if(advance)setEquation(advance)
-    if(service.model&&cloud&&r.topic==='clarify')void suggest(q)
     setLog([...log.slice(-5),{q,r,cloud,previous}])
     setSerial(serial+1)
     setDraft('')
@@ -161,7 +131,7 @@ export default function OwlTutor(props:Props){
    {view==='sheet'&&<p className="om-sheet">{say('Separate worksheet for the starting problem','Shuru ke sawaal ki alag worksheet')} · {props.equation}</p>}
    {view==='learn'&&<div className="om-jump"><button onClick={()=>document.querySelector<HTMLTextAreaElement>('.om-chat textarea')?.focus()}>{say('Ask a doubt','Doubt poochho')}</button><button onClick={()=>document.querySelector('.om-stage')?.scrollIntoView()}>{say('Show board','Board dekho')}</button></div>}
    <div hidden={view!=='notes'}>
-    <Notebook en={en} onUse={(base,question,claim,submitted,operation,amount)=>{
+    <Notebook en={en} vision={service.vision} onUse={(base,question,claim,submitted,operation,amount)=>{
       change('learn')
       cancelPlan()
       const result=review(claim,{equation:base,english:en})
@@ -172,7 +142,7 @@ export default function OwlTutor(props:Props){
     }}/>
    </div>
    <div hidden={view!=='practice'}>
-    <Quiz key={serial+quizTopic} ai={service.model} topic={quizTopic} en={en} seed={serial}/>
+    <Quiz key={serial+quizTopic} ai={service.exercise} topic={quizTopic} en={en} seed={serial}/>
    </div>
    {view==='learn'&&<div className="om-grid">
     <div className="om-stage">
@@ -189,13 +159,12 @@ export default function OwlTutor(props:Props){
       <div role="status"><p>{last.r.text}</p>
         {last.r.rows.map((r,i)=><div key={i} className="ot-row"><small>{r.label}</small><code>{r.math}</code></div>)}
       </div>
-      {last.cloud&&<div className="ot-line"><button type="button" disabled={waiting} onClick={()=>void requestCoach(last)}>{say('Ask Flash-Lite','Flash-Lite se poochho')}</button><small>{say('Sends this question and prior topic to Google. Omit personal details.','Ye sawaal aur pichhla topic Google ko jayega. Personal details mat likho.')}</small></div>}
+      {service.coach&&last.cloud&&<div className="ot-line"><button type="button" disabled={waiting} onClick={()=>void requestCoach(last)}>{say('Ask Flash-Lite','Flash-Lite se poochho')}</button><small>{say('Sends this question and prior topic to Google. Omit personal details.','Ye sawaal aur pichhla topic Google ko jayega. Personal details mat likho.')}</small></div>}
       {notice&&<small role="status">{notice}</small>}
       {extra&&<div role="status"><small>Flash-Lite · {say('Suggested lesson','Suggested lesson')}</small><p>{extra.text}</p>
         {extra.rows.map((row,i)=><div key={i} className="ot-row"><small>{row.label}</small><code>{row.math}</code></div>)}
         </div>}
       {waiting && <small role="status">{say('Looking for a related topic…','Topic dhoondh raha hoon…')}</small>}
-      {advice && <div className="ot-advice">{say('Did you mean this?','Kya tum ye pooch rahe the?')} <button type="button" onClick={()=>ask(topicName(advice,en),advice)}>{topicName(advice,en)}</button></div>}
 
       <details><summary>{say("More options","Aur options")}</summary><div className="ot-line">
         {last.r.topic!=='clarify'&&<button type="button" onClick={()=>ask(say('Another example','Dobara'))}>{say('Explain again','Dobara samjhao')}</button>}
@@ -209,7 +178,7 @@ export default function OwlTutor(props:Props){
       <textarea rows={2} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();ask(draft)}}} aria-label="Ask LearnOwl"  maxLength={400} placeholder={say('Ask a question or check a step like 2x = 8','Apna doubt ya equation likho…')} value={draft} onChange={e=>setDraft(e.target.value)}/>
       <button className="ot-send" disabled={!draft.trim()}>{say('Ask LearnOwl','Poochho')}</button>
     </form>
-    <small>{say('Use Shift + Enter between steps.','Steps alag likhne ke liye Shift + Enter dabao.')}{service.model?' · Qwen 1.5B':''}</small>
+    <small>{say('Use Shift + Enter between steps.','Steps alag likhne ke liye Shift + Enter dabao.')}</small>
     <details><summary>{say('Suggested questions','Sawaal chuno')}</summary>
     <div className="ot-line">
       {topics.slice(0,expanded?topics.length:3).map(topic=><button type="button" key={topic} onClick={()=>ask(topicName(topic,en),topic)}>{topicName(topic,en)}</button>)}

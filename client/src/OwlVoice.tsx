@@ -124,6 +124,7 @@ export default function OwlVoice({english,text,transcribe,cloud,onAudioStart}:{o
     startRecognition()
   }
   async function sarvam(){
+    if(!cloud)return
     if(speaking){stopAudio();return}
     setNotice('')
     const sample=spoken(text,english)

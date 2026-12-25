@@ -3,29 +3,24 @@ import {parse} from './algebra'
 import {inspect,type NoteLine} from './notebook-core'
 import './notebook.css'
 
-type Props={en:boolean;onUse:(equation:string,question:string,claim:string,submitted:string,operation:string,amount:string)=>void}
-type Extraction={status:string;note:string;lines:{equation:string;uncertain:boolean}[]}
+type Props={en:boolean;vision?:boolean;onUse:(equation:string,question:string,claim:string,submitted:string,operation:string,amount:string)=>void}
 const blank=():NoteLine=>({equation:'',op:'unknown',amount:''})
-export default function Notebook({en,onUse}:Props){
+export default function Notebook({en,vision=false,onUse}:Props){
  const [photo,setPhoto]=useState('')
  const [crop,setCrop]=useState({left:0,top:0,right:100,bottom:100})
- const [preview,setPreview]=useState('')
  const [lines,setLines]=useState<NoteLine[]>([blank()])
- const [busy,setBusy]=useState(false)
  const [notice,setNotice]=useState('')
  const [checked,setChecked]=useState(false)
  const [confirmed,setConfirmed]=useState(false)
  const [selection,setSelection]=useState(0)
  const [question,setQuestion]=useState('')
- const controller=useRef<AbortController|null>(null)
  const generation=useRef(0)
  const image=useRef<HTMLImageElement|null>(null)
  const say=(a:string,b:string)=>en?a:b
- useEffect(()=>()=>{controller.current?.abort();generation.current++},[])
+ useEffect(()=>()=>{generation.current++},[])
  function invalidate(){
-  controller.current?.abort()
   generation.current++
-  setBusy(false);setChecked(false);setConfirmed(false);setNotice('')
+  setChecked(false);setConfirmed(false);setNotice('')
  }
  async function load(file?:File){
   if(!file)return
@@ -46,43 +41,17 @@ export default function Notebook({en,onUse}:Props){
    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height)
    ctx.drawImage(img,0,0,canvas.width,canvas.height)
    setChecked(false);setConfirmed(false)
-   setPhoto(canvas.toDataURL('image/jpeg',.9));setPreview('');setCrop({left:0,top:0,right:100,bottom:100})
+   setPhoto(canvas.toDataURL('image/jpeg',.9));setCrop({left:0,top:0,right:100,bottom:100})
    setLines([blank()]);setSelection(0)
   }catch{if(token===generation.current)setNotice(say('Could not decode this image. Try another photo.','Image read nahi hui. Doosri photo lo.'))}
   finally{URL.revokeObjectURL(url)}
  }
- async function extract(){
-  invalidate()
-  const img=image.current
-  if(!img?.naturalWidth)return
-  const token=generation.current
-  const ctl=new AbortController()
-  controller.current=ctl
-  try{
-   const width=(crop.right-crop.left)*img.naturalWidth/100
-   const height=(crop.bottom-crop.top)*img.naturalHeight/100
-   if(width<25||height<25)throw Error()
-   const canvas=document.createElement('canvas')
-   const scale=Math.min(1,1800/Math.max(width,height))
-   canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale)
-   const ctx=canvas.getContext('2d')
-   if(!ctx)throw Error()
-   ctx.drawImage(img,crop.left*img.naturalWidth/100,crop.top*img.naturalHeight/100,width,height,0,0,canvas.width,canvas.height)
-   const data=canvas.toDataURL('image/jpeg',.88)
-   if(data.length>2400000)throw Error()
-   setPreview(data);setBusy(true)
-   const response=await fetch('http://127.0.0.1:4318/read-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mime:'image/jpeg',image:data.split(',')[1]}),signal:AbortSignal.any([ctl.signal,AbortSignal.timeout(23000)])})
-   if(response.status===404)throw Error('Start the V8 bridge on port 4318.')
-   if(!response.ok)throw Error('Image service HTTP '+response.status)
-   const result:Extraction=await response.json()
-   if(token!==generation.current)return
-   if(!Array.isArray(result.lines)||result.lines.length>12||result.lines.some(l=>typeof l.equation!=='string'||l.equation.length>160))throw Error()
-   setLines(result.lines.length?result.lines.map(l=>({...l,op:'unknown',amount:''})):[blank()])
-   setSelection(0)
-   setNotice(result.note||say('Check every symbol before confirming.','Confirm se pehle har symbol check karo.'))
-  }catch(error){
-   if(token===generation.current&&!ctl.signal.aborted)setNotice(error instanceof Error?error.message:'Image unavailable')
-  }finally{if(token===generation.current)setBusy(false)}
+ function extract(){
+  if(!vision){
+   setNotice(say('Automatic image extraction is not yet available. Type your equations below to check your steps.','Automatic image reading abhi available nahi hai. Neeche apni equations likh kar steps check karo.'))
+   return
+  }
+  setNotice(say('Automatic image extraction is not yet available. Type your equations below to check your steps.','Automatic image reading abhi available nahi hai. Neeche apni equations likh kar steps check karo.'))
  }
  function edit(index:number,value:Partial<NoteLine>){
   invalidate()
@@ -92,7 +61,9 @@ export default function Notebook({en,onUse}:Props){
  const selected=results[selection]
  return <details className="nb" open>
   <summary>{say('Upload notebook or type working','Notebook upload karo ya steps likho')}</summary>
-  <p>{say('Crop to one problem. The selected crop goes to Google when you choose Read image. Edit the reading before checking.','Ek sawaal crop karo. Read image par selected crop Google ko jayega. Reading check karke edit karo.')}</p>
+  <p>{vision
+   ?say('Crop to one problem. Automatic image extraction is not yet available. Type your equations below to check your steps.','Ek sawaal crop karo. Automatic image reading abhi available nahi hai. Neeche apni equations likh kar steps check karo.')
+   :say('Upload and crop a photo for reference. Automatic image extraction is not yet available — type your equations below to check your steps.','Reference ke liye photo upload aur crop karo. Automatic image reading abhi available nahi hai — neeche apni equations likh kar steps check karo.')}</p>
   <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Notebook image" onChange={e=>void load(e.target.files?.[0])}/>
   {photo&&<>
    <div className="nb-photo">
@@ -101,14 +72,13 @@ export default function Notebook({en,onUse}:Props){
    </div>
    <div className="nb-sliders">{(['left','right','top','bottom'] as const).map(side=><label key={side}>{side}
     <input type="range" min="0" max="100" value={crop[side]} onChange={e=>{
-     invalidate();setPreview('')
+     invalidate()
      const value=Number(e.target.value)
      setCrop({...crop,[side]:side==='left'?Math.min(value,crop.right-3):side==='right'?Math.max(value,crop.left+3):side==='top'?Math.min(value,crop.bottom-3):Math.max(value,crop.top+3)})
     }}/>
    </label>)}</div>
-   <button type="button" disabled={busy} onClick={()=>void extract()}>{busy?say('Reading…','Read ho raha hai…'):say('Read image','Image padho')}</button>
-   {busy&&<button type="button" onClick={invalidate}>{say('Cancel','Roko')}</button>}
-   {preview&&<details><summary>{say('Crop sent','Bheja gaya crop')}</summary><img className="nb-preview" src={preview} alt="Selected crop"/></details>}
+   <button type="button" disabled={!vision} onClick={extract}>{say('Read image','Image padho')}</button>
+   {!vision&&<small>{say('Automatic image extraction is not yet available. Type your equations below to check them locally.','Automatic image reading abhi available nahi hai. Neeche equations likh kar locally check karo.')}</small>}
   </>}
   <small role="status">{notice}</small>
   <p>{say('One equation per line. Add an operation only when you know it.','Har line mein ek equation. Operation pata ho tabhi select karo.')}</p>
@@ -127,7 +97,7 @@ export default function Notebook({en,onUse}:Props){
   <div className="ot-line">
    <button type="button" disabled={lines.length>=12} onClick={()=>{invalidate();setLines([...lines,blank()])}}>{say('Add line','Line jodo')}</button>
    <label className="nb-confirm"><input type="checkbox" checked={confirmed} onChange={e=>{setConfirmed(e.target.checked);setChecked(false)}}/>{say('I checked the equations against my notebook','Maine notebook se equations match kar li hain')}</label>
-   <button type="button" disabled={!confirmed||busy} onClick={()=>setChecked(true)}>{say('Check working','Steps check karo')}</button>
+   <button type="button" disabled={!confirmed} onClick={()=>setChecked(true)}>{say('Check working','Steps check karo')}</button>
   </div>
   {checked&&<>
    <label>{say('Which line is your doubt about?','Kis line mein doubt hai?')}
