@@ -7,6 +7,7 @@ import {
   COACH_RESPONSE_JSON_SCHEMA,
   COACH_SYSTEM_INSTRUCTION,
   GEMINI_BASE_URL,
+  createGeminiCoachProvider,
 } from '../providers/gemini.mjs'
 import {
   COACH_STYLES,
@@ -286,7 +287,11 @@ describe('coach: C. Gemini provider integration', () => {
       question: 'Show another sign example',
       previous: 'sign',
     })
-    assert.equal(sentBody.generationConfig.temperature, 0)
+    assert.equal(sentBody.generationConfig.maxOutputTokens, 256)
+    assert.deepEqual(sentBody.generationConfig.thinkingConfig, {
+      thinkingLevel: 'MINIMAL',
+    })
+    assert.equal(Object.hasOwn(sentBody.generationConfig, 'temperature'), false)
     assert.equal(sentBody.generationConfig.responseMimeType, 'application/json')
     assert.deepEqual(
       sentBody.generationConfig.responseJsonSchema,
@@ -329,6 +334,204 @@ describe('coach: C. Gemini provider integration', () => {
         },
       )
     }
+  })
+  it('logs sanitized metadata-only diagnostics for invalid responses and never logs sensitive data', async () => {
+    const question = 'UNIQUE_STUDENT_QUESTION_MARKER'
+    const rawProse = 'RAW_MODEL_OUTPUT_PROSE_MARKER'
+    const cases = [
+      {
+        name: 'MAX_TOKENS with empty response',
+        response: () =>
+          new Response(
+            JSON.stringify({
+              candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [] } }],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        expected: {
+          reason: 'unexpected_finish_reason',
+          httpStatus: 200,
+          candidateCount: 1,
+          finishReason: 'MAX_TOKENS',
+          partCount: 0,
+          outputTextLength: 0,
+          jsonParseOk: false,
+          schemaValid: false,
+        },
+      },
+      {
+        name: 'empty candidates',
+        response: () =>
+          new Response(JSON.stringify({ candidates: [] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        expected: {
+          reason: 'missing_candidate',
+          httpStatus: 200,
+          candidateCount: 0,
+          finishReason: null,
+          partCount: 0,
+          outputTextLength: 0,
+          jsonParseOk: false,
+          schemaValid: false,
+        },
+      },
+      {
+        name: 'missing text part (empty parts)',
+        response: () =>
+          new Response(
+            JSON.stringify({
+              candidates: [{ finishReason: 'STOP', content: { parts: [] } }],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        expected: {
+          reason: 'missing_text_part',
+          httpStatus: 200,
+          candidateCount: 1,
+          finishReason: 'STOP',
+          partCount: 0,
+          outputTextLength: 0,
+          jsonParseOk: false,
+          schemaValid: false,
+        },
+      },
+      {
+        name: 'missing text part (thought-only parts)',
+        response: () =>
+          new Response(
+            JSON.stringify({
+              candidates: [
+                {
+                  finishReason: 'STOP',
+                  content: {
+                    parts: [{ thought: true, text: rawProse }],
+                  },
+                },
+              ],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        expected: {
+          reason: 'missing_text_part',
+          httpStatus: 200,
+          candidateCount: 1,
+          finishReason: 'STOP',
+          partCount: 1,
+          outputTextLength: 0,
+          jsonParseOk: false,
+          schemaValid: false,
+        },
+      },
+      {
+        name: 'malformed JSON / arbitrary prose output',
+        response: () =>
+          new Response(
+            JSON.stringify({
+              candidates: [
+                {
+                  finishReason: 'STOP',
+                  content: {
+                    parts: [{ text: `Here is the answer: ${rawProse}` }],
+                  },
+                },
+              ],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        expected: {
+          reason: 'invalid_output_json',
+          httpStatus: 200,
+          candidateCount: 1,
+          finishReason: 'STOP',
+          partCount: 1,
+          outputTextLength: `Here is the answer: ${rawProse}`.length,
+          jsonParseOk: false,
+          schemaValid: false,
+        },
+      },
+      {
+        name: 'valid JSON with disallowed topic',
+        response: () => geminiJsonResponse({ topic: 'solution', style: 'concept' }),
+        expected: {
+          reason: 'schema_validation_failed',
+          httpStatus: 200,
+          candidateCount: 1,
+          finishReason: 'STOP',
+          partCount: 1,
+          outputTextLength: JSON.stringify({ topic: 'solution', style: 'concept' }).length,
+          jsonParseOk: true,
+          schemaValid: false,
+        },
+      },
+      {
+        name: 'valid JSON with disallowed style',
+        response: () => geminiJsonResponse({ topic: 'balance', style: 'solve' }),
+        expected: {
+          reason: 'schema_validation_failed',
+          httpStatus: 200,
+          candidateCount: 1,
+          finishReason: 'STOP',
+          partCount: 1,
+          outputTextLength: JSON.stringify({ topic: 'balance', style: 'solve' }).length,
+          jsonParseOk: true,
+          schemaValid: false,
+        },
+      },
+    ]
+
+    for (const testCase of cases) {
+      const logs = []
+      const classify = createGeminiCoachProvider({
+        apiKey: FAKE_GEMINI_KEY,
+        model: FAKE_MODEL,
+        fetchImpl: async () => testCase.response(),
+        log: (entry) => logs.push(entry),
+      })
+
+      await assert.rejects(
+        () => classify({ text: question, previous: 'balance' }),
+        (error) => error.status === 502 && error.message === 'Invalid coach response',
+        testCase.name,
+      )
+
+      assert.equal(logs.length, 1, `${testCase.name}: expected exactly one diagnostic log`)
+      assert.deepEqual(
+        logs[0],
+        {
+          event: 'gemini_coach_invalid_response',
+          ...testCase.expected,
+        },
+        testCase.name,
+      )
+
+      const serialized = JSON.stringify(logs)
+      assert.equal(serialized.includes(question), false, 'log must not contain question')
+      assert.equal(serialized.includes(FAKE_GEMINI_KEY), false, 'log must not contain API key')
+      assert.equal(serialized.includes(rawProse), false, 'log must not contain raw model output')
+      assert.equal(
+        serialized.includes(COACH_SYSTEM_INSTRUCTION),
+        false,
+        'log must not contain system prompt',
+      )
+      assert.equal(serialized.includes('solution'), false, 'log must not contain raw topic value')
+      assert.equal(serialized.includes('solve'), false, 'log must not contain raw style value')
+    }
+
+    // Valid structured response emits zero diagnostic logs.
+    const successLogs = []
+    const classifyOk = createGeminiCoachProvider({
+      apiKey: FAKE_GEMINI_KEY,
+      model: FAKE_MODEL,
+      fetchImpl: async () => geminiJsonResponse({ topic: 'divide', style: 'hint' }),
+      log: (entry) => successLogs.push(entry),
+    })
+    assert.deepEqual(await classifyOk({ text: question, previous: 'balance' }), {
+      topic: 'divide',
+      style: 'hint',
+    })
+    assert.equal(successLogs.length, 0)
   })
 })
 

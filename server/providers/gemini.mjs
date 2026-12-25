@@ -52,12 +52,38 @@ export function buildCoachGenerateContentBody({ text, previous }) {
       },
     ],
     generationConfig: {
-      temperature: 0,
-      maxOutputTokens: 96,
+      maxOutputTokens: 256,
+      thinkingConfig: {
+        thinkingLevel: 'MINIMAL',
+      },
       responseMimeType: 'application/json',
       responseJsonSchema: COACH_RESPONSE_JSON_SCHEMA,
     },
   }
+}
+
+function defaultLog(entry) {
+  console.log(JSON.stringify(entry))
+}
+
+function sanitizeFinishReason(value) {
+  if (typeof value !== 'string') return null
+  return /^[A-Z_]{1,40}$/.test(value) ? value : 'OTHER'
+}
+
+function logInvalidResponse(log, metadata) {
+  if (typeof log !== 'function') return
+  log({
+    event: 'gemini_coach_invalid_response',
+    reason: metadata.reason,
+    httpStatus: metadata.httpStatus,
+    candidateCount: metadata.candidateCount,
+    finishReason: metadata.finishReason,
+    partCount: metadata.partCount,
+    outputTextLength: metadata.outputTextLength,
+    jsonParseOk: metadata.jsonParseOk,
+    schemaValid: metadata.schemaValid,
+  })
 }
 
 export function createGeminiCoachProvider({
@@ -65,6 +91,7 @@ export function createGeminiCoachProvider({
   model,
   timeoutMs = DEFAULTS.geminiTimeoutMs,
   fetchImpl = globalThis.fetch,
+  log = defaultLog,
 } = {}) {
   const effectiveTimeoutMs =
     Number.isInteger(timeoutMs) && timeoutMs > 0
@@ -124,26 +151,73 @@ export function createGeminiCoachProvider({
       if (timeoutSignal.aborted || error?.name === 'TimeoutError') {
         throw new HttpError(504, 'Coach provider timed out')
       }
+      logInvalidResponse(log, {
+        reason: 'upstream_json_error',
+        httpStatus: response.status,
+        candidateCount: 0,
+        finishReason: null,
+        partCount: 0,
+        outputTextLength: 0,
+        jsonParseOk: false,
+        schemaValid: false,
+      })
       throw new HttpError(502, 'Invalid coach response')
     }
 
-    const candidate = Array.isArray(data?.candidates)
-      ? data.candidates[0]
-      : null
-    if (!candidate || candidate.finishReason !== 'STOP') {
+    const candidates = Array.isArray(data?.candidates) ? data.candidates : []
+    const candidateCount = candidates.length
+    const candidate = candidates[0] ?? null
+    if (!candidate) {
+      logInvalidResponse(log, {
+        reason: 'missing_candidate',
+        httpStatus: response.status,
+        candidateCount,
+        finishReason: null,
+        partCount: 0,
+        outputTextLength: 0,
+        jsonParseOk: false,
+        schemaValid: false,
+      })
       throw new HttpError(502, 'Invalid coach response')
     }
 
+    const finishReason = sanitizeFinishReason(candidate.finishReason)
     const parts = Array.isArray(candidate.content?.parts)
       ? candidate.content.parts
       : []
+    const partCount = parts.length
     const textOutput = parts
       .filter((part) => part && !part.thought && typeof part.text === 'string')
       .map((part) => part.text)
       .join('')
       .trim()
+    const outputTextLength = textOutput.length
+
+    if (candidate.finishReason !== 'STOP') {
+      logInvalidResponse(log, {
+        reason: 'unexpected_finish_reason',
+        httpStatus: response.status,
+        candidateCount,
+        finishReason,
+        partCount,
+        outputTextLength,
+        jsonParseOk: false,
+        schemaValid: false,
+      })
+      throw new HttpError(502, 'Invalid coach response')
+    }
 
     if (!textOutput) {
+      logInvalidResponse(log, {
+        reason: 'missing_text_part',
+        httpStatus: response.status,
+        candidateCount,
+        finishReason,
+        partCount,
+        outputTextLength: 0,
+        jsonParseOk: false,
+        schemaValid: false,
+      })
       throw new HttpError(502, 'Invalid coach response')
     }
 
@@ -151,11 +225,31 @@ export function createGeminiCoachProvider({
     try {
       parsed = JSON.parse(textOutput)
     } catch {
+      logInvalidResponse(log, {
+        reason: 'invalid_output_json',
+        httpStatus: response.status,
+        candidateCount,
+        finishReason,
+        partCount,
+        outputTextLength,
+        jsonParseOk: false,
+        schemaValid: false,
+      })
       throw new HttpError(502, 'Invalid coach response')
     }
 
     const validated = validateCoachResponse(parsed)
     if (!validated) {
+      logInvalidResponse(log, {
+        reason: 'schema_validation_failed',
+        httpStatus: response.status,
+        candidateCount,
+        finishReason,
+        partCount,
+        outputTextLength,
+        jsonParseOk: true,
+        schemaValid: false,
+      })
       throw new HttpError(502, 'Invalid coach response')
     }
 
