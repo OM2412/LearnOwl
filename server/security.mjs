@@ -1,3 +1,5 @@
+import { isIP } from 'node:net'
+
 export class HttpError extends Error {
   constructor(status, message) {
     super(message)
@@ -83,7 +85,18 @@ export function hasJsonContentType(req) {
   return /^application\/json(?:\s*;|$)/i.test(value)
 }
 
-function getClientIp(req, trustProxy) {
+function getClientIp(req, { trustProxy = false, trustVercelIp = false } = {}) {
+  if (trustVercelIp) {
+    // On Vercel only, trust Vercel's edge-set IP header after strict IP validation.
+    const vercelForwarded = req.headers?.['x-vercel-forwarded-for']
+    if (typeof vercelForwarded === 'string' && vercelForwarded.trim()) {
+      const candidate = vercelForwarded.split(',')[0].trim()
+      if (isIP(candidate) !== 0) {
+        return candidate
+      }
+    }
+    return req.socket?.remoteAddress || 'unknown'
+  }
   if (trustProxy) {
     const forwarded = req.headers?.['x-forwarded-for']
     if (typeof forwarded === 'string' && forwarded.trim()) {
@@ -97,6 +110,7 @@ export function createRateLimiter({
   windowMs = 60_000,
   maxRequests = 60,
   trustProxy = false,
+  trustVercelIp = false,
   now = () => Date.now(),
 } = {}) {
   const buckets = new Map()
@@ -118,7 +132,7 @@ export function createRateLimiter({
       const cutoff = currentTime - windowMs
       prune(cutoff)
 
-      const ip = getClientIp(req, trustProxy)
+      const ip = getClientIp(req, { trustProxy, trustVercelIp })
       let timestamps = buckets.get(ip)
       if (!timestamps) {
         timestamps = []
@@ -177,6 +191,66 @@ export function readJsonBody(req, { maxBytes = 16 * 1024, signal } = {}) {
 
   if (signal?.aborted) {
     return Promise.reject(new HttpError(499, 'Client closed request'))
+  }
+
+  // Check readableEnded BEFORE touching req.body so lazy body getters never pre-consume unread streams.
+  if (req.readableEnded) {
+    const preParsed = req.body
+    if (preParsed === undefined) {
+      return Promise.reject(new HttpError(400, 'Request body is required'))
+    }
+    if (Buffer.isBuffer(preParsed)) {
+      if (preParsed.byteLength === 0) {
+        return Promise.reject(new HttpError(400, 'Request body is required'))
+      }
+      if (preParsed.byteLength > maxBytes) {
+        return Promise.reject(new HttpError(413, 'Payload too large'))
+      }
+      try {
+        return Promise.resolve(JSON.parse(preParsed.toString('utf8')))
+      } catch {
+        return Promise.reject(new HttpError(400, 'Invalid JSON body'))
+      }
+    }
+    if (typeof preParsed === 'string') {
+      const byteLength = Buffer.byteLength(preParsed, 'utf8')
+      if (byteLength === 0) {
+        return Promise.reject(new HttpError(400, 'Request body is required'))
+      }
+      if (byteLength > maxBytes) {
+        return Promise.reject(new HttpError(413, 'Payload too large'))
+      }
+      try {
+        return Promise.resolve(JSON.parse(preParsed))
+      } catch {
+        return Promise.reject(new HttpError(400, 'Invalid JSON body'))
+      }
+    }
+    if (
+      preParsed === null ||
+      typeof preParsed === 'object' ||
+      typeof preParsed === 'number' ||
+      typeof preParsed === 'boolean'
+    ) {
+      let serialized
+      try {
+        serialized = JSON.stringify(preParsed)
+      } catch {
+        return Promise.reject(new HttpError(400, 'Invalid JSON body'))
+      }
+      if (typeof serialized !== 'string') {
+        return Promise.reject(new HttpError(400, 'Invalid JSON body'))
+      }
+      if (Buffer.byteLength(serialized, 'utf8') > maxBytes) {
+        return Promise.reject(new HttpError(413, 'Payload too large'))
+      }
+      try {
+        return Promise.resolve(JSON.parse(serialized))
+      } catch {
+        return Promise.reject(new HttpError(400, 'Invalid JSON body'))
+      }
+    }
+    return Promise.reject(new HttpError(400, 'Invalid JSON body'))
   }
 
   return new Promise((resolve, reject) => {
