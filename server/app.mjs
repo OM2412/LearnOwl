@@ -47,6 +47,7 @@ export function createRequestHandler(config, options = {}) {
       windowMs: config.rateLimitWindowMs,
       maxRequests: config.rateLimitMax,
       trustProxy: config.trustProxy,
+      trustVercelIp: config.trustVercelIp,
     })
   const coachRateLimiter =
     options.coachRateLimiter ??
@@ -54,6 +55,7 @@ export function createRequestHandler(config, options = {}) {
       windowMs: config.coachRateLimitWindowMs,
       maxRequests: config.coachRateLimitMax,
       trustProxy: config.trustProxy,
+      trustVercelIp: config.trustVercelIp,
     })
   const visionRateLimiter =
     options.visionRateLimiter ??
@@ -61,6 +63,7 @@ export function createRequestHandler(config, options = {}) {
       windowMs: config.visionRateLimitWindowMs,
       maxRequests: config.visionRateLimitMax,
       trustProxy: config.trustProxy,
+      trustVercelIp: config.trustVercelIp,
     })
   const geminiConfig = loadGeminiConfig(
     options.env ?? process.env,

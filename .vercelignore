@@ -1,0 +1,9 @@
+docs/
+research/
+backups/
+server/tests/
+client/tests/
+client/src/cloud-flow.css.before-layer-fix
+.env
+.env.*
+*.log

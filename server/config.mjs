@@ -129,6 +129,7 @@ export function loadConfig(env = process.env, overrides = {}) {
     DEFAULTS.visionRateLimitMax,
   )
   const trustProxy = Boolean(overrides.trustProxy ?? false)
+  const trustVercelIp = Boolean(overrides.trustVercelIp ?? false)
 
   // Expose configuration booleans only; never retain raw API keys or model names in config.
   const capabilities = Object.freeze({
@@ -151,6 +152,7 @@ export function loadConfig(env = process.env, overrides = {}) {
     visionRateLimitWindowMs,
     visionRateLimitMax,
     trustProxy,
+    trustVercelIp,
     capabilities,
   })
 }

@@ -44,6 +44,31 @@ $env:NODE_ENV = 'production'; $env:PORT = '4317'; node server/server.mjs
 
 The server fails fast with a clear startup error if `client/dist/index.html` is missing when `NODE_ENV=production`.
 
+## Vercel Hobby Deployment (Single Shared Function)
+
+No live Vercel deployment has been verified yet. When deploying to Vercel Hobby:
+
+- **Architecture:** One shared Node.js 24 Function ([`api/index.mjs`](../api/index.mjs)) reuses `createRequestHandler()` with `serveStatic: false`. Vercel's CDN serves `client/dist/`.
+- **Routing ([`vercel.json`](../vercel.json)):**
+  - `/api` and `/api/*` rewrite to `/api/index?__route=$1` (before SPA fallback), preserving method, headers, body, and original query params.
+  - Unknown `/api/*` routes return sanitized `404 JSON`, never `index.html`.
+  - Extensionless non-API routes fall back to `/index.html`; missing `/assets/*` and paths with file extensions stay `404`.
+  - Function settings: `maxDuration: 300`, `regions: ["bom1"]`. *(Note: verify on your first Preview deploy whether `bom1` is permitted on your Vercel Hobby account; remove or change `regions` if Vercel restricts it.)*
+- **Vercel Project Settings:**
+  - **Root Directory:** `.` (repository root — required so `api/index.mjs` is detected).
+  - **Node.js Version:** `24.x` (set in Project Settings; do not add an unsupported `nodeVersion` key to `vercel.json`).
+  - **Fluid Compute:** Enabled (default on Hobby, needed for `maxDuration: 300`).
+  - **Install / Build / Output:** Configured in `vercel.json` (`npm ci --prefix client`, `npm run build --prefix client`, `client/dist`).
+- **Environment Variables (Vercel Dashboard):**
+  - **Production & Preview:** `GEMINI_API_KEY` (encrypted secret), `GEMINI_MODEL=gemini-3.6-flash`, `GEMINI_TIMEOUT_MS=30000`, `GEMINI_VISION_TIMEOUT_MS=45000`, `COACH_RATE_LIMIT_MAX=12`, `VISION_RATE_LIMIT_MAX=5`.
+  - **Production ONLY:** `APP_ORIGIN=https://<your-production-domain>` (comma-separated if multiple, no trailing slashes). Do **not** apply Production `APP_ORIGIN` to Preview deployments.
+- **Origin Handling:**
+  - **Production (`VERCEL_ENV=production`):** Strictly pinned to `APP_ORIGIN` when set; rejects unrelated origins and ignores `X-Forwarded-Host` / `X-Forwarded-Proto`.
+  - **Preview (`VERCEL_ENV=preview`):** Strictly pinned to exact HTTPS origins derived from `VERCEL_URL` and (when valid) `VERCEL_BRANCH_URL` — no `*.vercel.app` wildcard.
+- **Body & Rate-Limit Behavior on Vercel:**
+  - `readJsonBody()` supports both unread Node streams and pre-parsed `req.body` (only inspected when `req.readableEnded === true`), re-enforcing the same `2 KB` / `2.5 MB` byte limits and all magic-byte / schema checks.
+  - Rate limiters remain **in-memory per warm function instance** (not globally distributed across instances or cold starts). On Vercel (`VERCEL=1`), the rate limiter reads Vercel's edge-set `x-vercel-forwarded-for` header only after strict IP validation (`node:net` `isIP`), ignoring arbitrary `x-forwarded-for`.
+
 ## Render Blueprint Deployment
 
 No live Render deployment has been created yet. When ready to deploy:
