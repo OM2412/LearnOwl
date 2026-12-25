@@ -1,6 +1,7 @@
 import { createServer as createHttpServer } from 'node:http'
 import { loadConfig, loadGeminiConfig } from './config.mjs'
 import { createGeminiCoachProvider } from './providers/gemini.mjs'
+import { createGeminiVisionProvider } from './providers/gemini-vision.mjs'
 import {
   HttpError,
   applyCorsHeaders,
@@ -16,15 +17,20 @@ import {
   validateCoachRequest,
   validateCoachResponse,
 } from './validators/coach.mjs'
+import {
+  MAX_VISION_BODY_BYTES,
+  validateVisionRequest,
+  validateVisionResponse,
+} from './validators/vision.mjs'
 
 export function getReadyPayload(config) {
   const geminiConfigured = Boolean(config?.capabilities?.gemini)
-  // Milestone 2 implements /api/coach only; other routes stay false until implemented.
+  // Milestone 3 implements /api/coach and /api/read-image; other routes stay false until implemented.
   return {
     coach: geminiConfigured,
     plan: false,
     exercise: false,
-    vision: false,
+    vision: geminiConfigured,
     voice: false,
   }
 }
@@ -48,17 +54,36 @@ export function createRequestHandler(config, options = {}) {
       maxRequests: config.coachRateLimitMax,
       trustProxy: config.trustProxy,
     })
+  const visionRateLimiter =
+    options.visionRateLimiter ??
+    createRateLimiter({
+      windowMs: config.visionRateLimitWindowMs,
+      maxRequests: config.visionRateLimitMax,
+      trustProxy: config.trustProxy,
+    })
   const geminiConfig = loadGeminiConfig(
     options.env ?? process.env,
     options.geminiOverrides,
   )
+  const log = options.log ?? defaultLog
   const coachProvider =
     options.coachProvider ??
     createGeminiCoachProvider({
-      ...geminiConfig,
+      apiKey: geminiConfig.apiKey,
+      model: geminiConfig.model,
+      timeoutMs: geminiConfig.timeoutMs,
       fetchImpl: options.fetchImpl,
+      log,
     })
-  const log = options.log ?? defaultLog
+  const visionProvider =
+    options.visionProvider ??
+    createGeminiVisionProvider({
+      apiKey: geminiConfig.apiKey,
+      model: geminiConfig.model,
+      timeoutMs: geminiConfig.visionTimeoutMs,
+      fetchImpl: options.fetchImpl,
+      log,
+    })
 
   return async function handleRequest(req, res) {
     const signal = createRequestAbortSignal(req, res)
@@ -171,6 +196,64 @@ export function createRequestHandler(config, options = {}) {
         return
       }
 
+      if (pathname === '/api/read-image') {
+        if (req.method === 'OPTIONS') {
+          res.writeHead(204, {
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+          })
+          res.end()
+          return
+        }
+        if (req.method !== 'POST') {
+          sendJson(
+            res,
+            405,
+            { error: 'Method not allowed' },
+            { Allow: 'POST, OPTIONS' },
+          )
+          return
+        }
+
+        const visionLimit = visionRateLimiter.check(req)
+        if (!visionLimit.allowed) {
+          sendJson(
+            res,
+            429,
+            { error: 'Too many requests' },
+            { 'Retry-After': String(visionLimit.retryAfterSeconds) },
+          )
+          return
+        }
+
+        if (!hasJsonContentType(req)) {
+          sendJson(res, 415, { error: 'Content-Type must be application/json' })
+          return
+        }
+
+        const rawBody = await readJsonBody(req, {
+          maxBytes: MAX_VISION_BODY_BYTES,
+          signal,
+        })
+        const validated = validateVisionRequest(rawBody)
+
+        if (!config.capabilities.gemini && !options.visionProvider) {
+          sendJson(res, 503, { error: 'Image reading is not configured' })
+          return
+        }
+
+        const result = await visionProvider(validated, { signal })
+        const safeResult = validateVisionResponse(result)
+        if (!safeResult) {
+          throw new HttpError(502, 'Invalid image reading response')
+        }
+
+        if (!signal.aborted) {
+          sendJson(res, 200, safeResult)
+        }
+        return
+      }
+
       sendJson(res, 404, { error: 'Not found' })
     } catch (error) {
       if (error instanceof HttpError) {
@@ -205,7 +288,11 @@ export function createServer(options = {}) {
   )
   const server = createHttpServer(createRequestHandler(config, options))
   server.headersTimeout = 10_000
-  server.requestTimeout = Math.max(30_000, geminiConfig.timeoutMs + 5_000)
+  server.requestTimeout = Math.max(
+    30_000,
+    geminiConfig.timeoutMs + 5_000,
+    geminiConfig.visionTimeoutMs + 5_000,
+  )
   server.keepAliveTimeout = 5_000
   server.on('clientError', (_err, socket) => {
     if (socket.writable && !socket.destroyed) {

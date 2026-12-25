@@ -710,7 +710,7 @@ describe('coach: D. failure handling, rate limiting, and origin checks', () => {
 })
 
 describe('coach: E. readiness alignment', () => {
-  it('reports all capabilities false without a key and only coach true with GEMINI_API_KEY', async () => {
+  it('reports all capabilities false without a key and only coach and vision true with GEMINI_API_KEY', async () => {
     await withServer({ env: {} }, async (baseUrl) => {
       const res = await fetch(`${baseUrl}/api/ready`)
       assert.deepEqual(await res.json(), {
@@ -728,7 +728,7 @@ describe('coach: E. readiness alignment', () => {
         coach: true,
         plan: false,
         exercise: false,
-        vision: false,
+        vision: true,
         voice: false,
       })
     })

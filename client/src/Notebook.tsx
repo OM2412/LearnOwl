@@ -1,7 +1,10 @@
 import {useEffect,useRef,useState} from 'react'
 import {parse} from './algebra'
+import {ApiError,canRequestImageRead,requestImageRead} from './api'
 import {inspect,type NoteLine} from './notebook-core'
 import './notebook.css'
+
+const MAX_DATA_URL_CHARS=2_400_000
 
 type Props={en:boolean;vision?:boolean;onUse:(equation:string,question:string,claim:string,submitted:string,operation:string,amount:string)=>void}
 const blank=():NoteLine=>({equation:'',op:'unknown',amount:''})
@@ -12,14 +15,20 @@ export default function Notebook({en,vision=false,onUse}:Props){
  const [notice,setNotice]=useState('')
  const [checked,setChecked]=useState(false)
  const [confirmed,setConfirmed]=useState(false)
+ const [consent,setConsent]=useState(false)
+ const [busy,setBusy]=useState(false)
  const [selection,setSelection]=useState(0)
  const [question,setQuestion]=useState('')
  const generation=useRef(0)
+ const controller=useRef<AbortController|null>(null)
  const image=useRef<HTMLImageElement|null>(null)
  const say=(a:string,b:string)=>en?a:b
- useEffect(()=>()=>{generation.current++},[])
+ useEffect(()=>()=>{generation.current++;controller.current?.abort();controller.current=null},[])
  function invalidate(){
   generation.current++
+  controller.current?.abort()
+  controller.current=null
+  setBusy(false)
   setChecked(false);setConfirmed(false);setNotice('')
  }
  async function load(file?:File){
@@ -40,18 +49,99 @@ export default function Notebook({en,vision=false,onUse}:Props){
    if(!ctx)throw Error()
    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height)
    ctx.drawImage(img,0,0,canvas.width,canvas.height)
-   setChecked(false);setConfirmed(false)
+   setChecked(false);setConfirmed(false);setConsent(false)
    setPhoto(canvas.toDataURL('image/jpeg',.9));setCrop({left:0,top:0,right:100,bottom:100})
    setLines([blank()]);setSelection(0)
   }catch{if(token===generation.current)setNotice(say('Could not decode this image. Try another photo.','Image read nahi hui. Doosri photo lo.'))}
   finally{URL.revokeObjectURL(url)}
  }
- function extract(){
-  if(!vision){
-   setNotice(say('Automatic image extraction is not yet available. Type your equations below to check your steps.','Automatic image reading abhi available nahi hai. Neeche apni equations likh kar steps check karo.'))
+ async function extract(){
+  if(!canRequestImageRead(vision,consent,busy)){
+   if(!vision){
+    setNotice(say('Automatic image extraction is not yet available. Type your equations below to check your steps.','Automatic image reading abhi available nahi hai. Neeche apni equations likh kar steps check karo.'))
+   }else if(!consent){
+    setNotice(say('Please tick the consent box before sending your cropped image.','Cropped image bhejne se pehle consent box tick karo.'))
+   }
    return
   }
-  setNotice(say('Automatic image extraction is not yet available. Type your equations below to check your steps.','Automatic image reading abhi available nahi hai. Neeche apni equations likh kar steps check karo.'))
+  const img=image.current
+  if(!img||!img.naturalWidth||!img.naturalHeight){
+   setNotice(say('Upload a photo first.','Pehle photo upload karo.'))
+   return
+  }
+  const sx=Math.floor(img.naturalWidth*crop.left/100)
+  const sy=Math.floor(img.naturalHeight*crop.top/100)
+  const sw=Math.floor(img.naturalWidth*(crop.right-crop.left)/100)
+  const sh=Math.floor(img.naturalHeight*(crop.bottom-crop.top)/100)
+  if(sw<25||sh<25){
+   setNotice(say('Crop a slightly larger area around one equation.','Ek equation ke aas-paas thoda bada area crop karo.'))
+   return
+  }
+  const scale=Math.min(1,1800/Math.max(sw,sh))
+  const canvas=document.createElement('canvas')
+  canvas.width=Math.max(1,Math.round(sw*scale))
+  canvas.height=Math.max(1,Math.round(sh*scale))
+  const ctx=canvas.getContext('2d')
+  if(!ctx){
+   setNotice(say('Could not prepare the cropped image.','Cropped image tayyar nahi hui.'))
+   return
+  }
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height)
+  ctx.drawImage(img,sx,sy,sw,sh,0,0,canvas.width,canvas.height)
+  let data=canvas.toDataURL('image/jpeg',.88)
+  if(data.length>MAX_DATA_URL_CHARS){
+   data=canvas.toDataURL('image/jpeg',.75)
+  }
+  if(data.length>MAX_DATA_URL_CHARS){
+   setNotice(say('Cropped image is too large. Crop closer to one problem.','Cropped image bahut badi hai. Ek hi sawaal ke paas crop karo.'))
+   return
+  }
+  const token=++generation.current
+  const ctl=new AbortController()
+  controller.current?.abort()
+  controller.current=ctl
+  setBusy(true)
+  setNotice(say('Reading cropped image...','Cropped image padhi ja rahi hai...'))
+  try{
+   const result=await requestImageRead({mime:'image/jpeg',image:data},{signal:ctl.signal})
+   if(token!==generation.current)return
+   if(result.status==='ok'&&result.lines.length>0){
+    setChecked(false);setConfirmed(false);setSelection(0)
+    setLines(result.lines.map(item=>({equation:item.equation,op:'unknown',amount:'',uncertain:item.uncertain})))
+    setNotice(result.note)
+   }else{
+    setNotice(say('No readable equation found. Try a clearer crop or enter your equations manually below.','Koi clear equation nahi mili. Saaf crop lo ya neeche khud equations likho.'))
+   }
+  }catch(error){
+   if(token!==generation.current)return
+   if(error instanceof ApiError){
+    if(error.kind==='aborted'){
+     setNotice(say('Image reading cancelled.','Image reading cancel ho gayi.'))
+    }else if(error.status===429){
+     setNotice(say('Too many image requests. Wait a minute or type your equations below.','Bahut zyada requests ho gayi. Ek minute ruko ya neeche equations likho.'))
+    }else if(error.kind==='timeout'||error.status===504){
+     setNotice(say('Image reading timed out. Try a smaller crop or type your equations below.','Image reading ka samay khatam ho gaya. Chhota crop lo ya neeche equations likho.'))
+    }else if(error.status===503){
+     setNotice(say('Image reading is temporarily unavailable. Your photo and lines are kept — type or edit below.','Image reading abhi available nahi hai. Photo aur lines safe hain — neeche edit karo.'))
+    }else{
+     setNotice(say('Could not read this image. Your photo and lines are kept — try again or type manually.','Image read nahi hui. Photo aur lines safe hain — dobara try karo ya khud likho.'))
+    }
+   }else{
+    setNotice(say('Could not read this image. Your photo and lines are kept — type manually below.','Image read nahi hui. Photo aur lines safe hain — neeche khud likho.'))
+   }
+  }finally{
+   if(token===generation.current){
+    controller.current=null
+    setBusy(false)
+   }
+  }
+ }
+ function cancelExtract(){
+  controller.current?.abort()
+  controller.current=null
+  generation.current++
+  setBusy(false)
+  setNotice(say('Image reading cancelled.','Image reading cancel ho gayi.'))
  }
  function edit(index:number,value:Partial<NoteLine>){
   invalidate()
@@ -62,7 +152,7 @@ export default function Notebook({en,vision=false,onUse}:Props){
  return <details className="nb" open>
   <summary>{say('Upload notebook or type working','Notebook upload karo ya steps likho')}</summary>
   <p>{vision
-   ?say('Crop to one problem. Automatic image extraction is not yet available. Type your equations below to check your steps.','Ek sawaal crop karo. Automatic image reading abhi available nahi hai. Neeche apni equations likh kar steps check karo.')
+   ?say('Crop tightly to one problem. Remove your name, roll number, school details, and background. Image reading only transcribes text — review the equations before local checking.','Ek hi sawaal ko closely crop karo. Apna naam, roll number, school details aur background hata do. Image reading sirf equations likhti hai — local check se pehle review zaroor karo.')
    :say('Upload and crop a photo for reference. Automatic image extraction is not yet available — type your equations below to check your steps.','Reference ke liye photo upload aur crop karo. Automatic image reading abhi available nahi hai — neeche apni equations likh kar steps check karo.')}</p>
   <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Notebook image" onChange={e=>void load(e.target.files?.[0])}/>
   {photo&&<>
@@ -77,7 +167,14 @@ export default function Notebook({en,vision=false,onUse}:Props){
      setCrop({...crop,[side]:side==='left'?Math.min(value,crop.right-3):side==='right'?Math.max(value,crop.left+3):side==='top'?Math.min(value,crop.bottom-3):Math.max(value,crop.top+3)})
     }}/>
    </label>)}</div>
-   <button type="button" disabled={!vision} onClick={extract}>{say('Read image','Image padho')}</button>
+   <label className="nb-confirm">
+    <input type="checkbox" checked={consent} disabled={!vision||busy} onChange={e=>setConsent(e.target.checked)}/>
+    {say('Send only this cropped image to Google\'s Gemini API to transcribe equations. I cropped out my name, roll number, school details, and background, and I will review the extracted lines before verification.','Sirf is cropped image ko equations transcribe karne ke liye Google ki Gemini API par bhejo. Maine naam, roll number, school details aur background hata diya hai, aur verification se pehle main extracted lines review karunga/karungi.')}
+   </label>
+   <div className="ot-line">
+    <button type="button" disabled={!canRequestImageRead(vision,consent,busy)} onClick={()=>void extract()}>{busy?say('Reading...','Padha ja raha hai...'):say('Read image','Image padho')}</button>
+    {busy&&<button type="button" onClick={cancelExtract}>{say('Cancel','Cancel')}</button>}
+   </div>
    {!vision&&<small>{say('Automatic image extraction is not yet available. Type your equations below to check them locally.','Automatic image reading abhi available nahi hai. Neeche equations likh kar locally check karo.')}</small>}
   </>}
   <small role="status">{notice}</small>

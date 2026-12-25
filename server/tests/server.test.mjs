@@ -88,7 +88,7 @@ describe('server: config and boot', () => {
 })
 
 describe('server: GET /api/ready capability flags and headers', () => {
-  it('sets coach flag true only when GEMINI_API_KEY is configured', async () => {
+  it('sets coach and vision flags true only when GEMINI_API_KEY is configured', async () => {
     const fakeKey = 'DUMMY_GEMINI_KEY_VALUE_12345'
     await withServer(
       { env: { GEMINI_API_KEY: fakeKey, GEMINI_MODEL: 'hidden-model-id' } },
@@ -102,7 +102,7 @@ describe('server: GET /api/ready capability flags and headers', () => {
           coach: true,
           plan: false,
           exercise: false,
-          vision: false,
+          vision: true,
           voice: false,
         })
       },
@@ -139,7 +139,7 @@ describe('server: GET /api/ready capability flags and headers', () => {
 describe('server: routing and HTTP methods', () => {
   it('returns 404 JSON with no-store for unknown and unimplemented routes', async () => {
     await withServer({ env: {} }, async (baseUrl) => {
-      for (const path of ['/api/unknown', '/api/plan', '/api/read-image', '/outside']) {
+      for (const path of ['/api/unknown', '/api/plan', '/api/exercise', '/api/voice', '/outside']) {
         const response = await fetch(`${baseUrl}${path}`)
         assert.equal(response.status, 404, `expected 404 for ${path}`)
         assert.match(response.headers.get('content-type') ?? '', /^application\/json/i)

@@ -6,10 +6,14 @@ export const DEFAULTS = Object.freeze({
   rateLimitMax: 60,
   coachRateLimitWindowMs: 60_000,
   coachRateLimitMax: 12,
+  visionRateLimitWindowMs: 60_000,
+  visionRateLimitMax: 5,
   maxJsonBytes: 16 * 1024,
   geminiModel: 'gemini-3.8-flash',
   geminiTimeoutMs: 30_000,
   maxGeminiTimeoutMs: 60_000,
+  geminiVisionTimeoutMs: 45_000,
+  maxGeminiVisionTimeoutMs: 60_000,
   defaultOrigins: Object.freeze([
     'http://localhost:5173',
     'http://127.0.0.1:5173',
@@ -101,6 +105,14 @@ export function loadConfig(env = process.env, overrides = {}) {
     overrides.coachRateLimitMax ?? env.COACH_RATE_LIMIT_MAX,
     DEFAULTS.coachRateLimitMax,
   )
+  const visionRateLimitWindowMs = parsePositiveInt(
+    overrides.visionRateLimitWindowMs ?? env.VISION_RATE_LIMIT_WINDOW_MS,
+    DEFAULTS.visionRateLimitWindowMs,
+  )
+  const visionRateLimitMax = parsePositiveInt(
+    overrides.visionRateLimitMax ?? env.VISION_RATE_LIMIT_MAX,
+    DEFAULTS.visionRateLimitMax,
+  )
   const trustProxy = Boolean(overrides.trustProxy ?? false)
 
   // Expose configuration booleans only; never retain raw API keys or model names in config.
@@ -117,6 +129,8 @@ export function loadConfig(env = process.env, overrides = {}) {
     rateLimitMax,
     coachRateLimitWindowMs,
     coachRateLimitMax,
+    visionRateLimitWindowMs,
+    visionRateLimitMax,
     trustProxy,
     capabilities,
   })
@@ -151,6 +165,11 @@ export function loadGeminiConfig(env = process.env, overrides = {}) {
     DEFAULTS.geminiTimeoutMs,
     DEFAULTS.maxGeminiTimeoutMs,
   )
+  const visionTimeoutMs = parseBoundedPositiveInt(
+    overrides.visionTimeoutMs ?? env.GEMINI_VISION_TIMEOUT_MS,
+    DEFAULTS.geminiVisionTimeoutMs,
+    DEFAULTS.maxGeminiVisionTimeoutMs,
+  )
 
-  return { apiKey, model, timeoutMs }
+  return { apiKey, model, timeoutMs, visionTimeoutMs }
 }

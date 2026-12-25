@@ -5,10 +5,15 @@ import {
   COACH_STYLES,
   COACH_TOPICS,
   DEFAULT_READINESS,
+  MAX_EQUATION_LENGTH,
+  MAX_VISION_LINES,
+  canRequestImageRead,
   getReadiness,
   parseCoachResponse,
+  parseImageReadResponse,
   parseReadiness,
   requestCoach,
+  requestImageRead,
 } from '../src/api.ts'
 
 describe('api: getReadiness', () => {
@@ -344,6 +349,230 @@ describe('api: requestCoach', () => {
       () =>
         requestCoach(
           { text: 'Why both sides?' },
+          {
+            signal: controller.signal,
+            fetchImpl: async (_url, init) => {
+              if (init?.signal?.aborted) throw init.signal.reason
+              return new Response('{}', { status: 200 })
+            },
+          },
+        ),
+      (err: unknown) => err instanceof ApiError && err.kind === 'aborted',
+    )
+  })
+})
+
+describe('api: requestImageRead and consent gating', () => {
+  const sampleDataUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRg=='
+
+  it('requires vision enabled, explicit consent, and idle state', () => {
+    assert.equal(canRequestImageRead(false, false, false), false)
+    assert.equal(canRequestImageRead(false, true, false), false)
+    assert.equal(canRequestImageRead(true, false, false), false)
+    assert.equal(canRequestImageRead(true, true, true), false)
+    assert.equal(canRequestImageRead(true, true, false), true)
+  })
+
+  it('posts full data URL to /api/read-image and validates ok and unclear responses', async () => {
+    let capturedUrl = ''
+    let capturedMethod = ''
+    let capturedBody: unknown = null
+
+    const okResult = await requestImageRead(
+      { mime: 'image/jpeg', image: sampleDataUrl },
+      {
+        fetchImpl: async (url, init) => {
+          capturedUrl = url
+          capturedMethod = init?.method ?? ''
+          capturedBody = JSON.parse(String(init?.body ?? '{}'))
+          return new Response(
+            JSON.stringify({
+              status: 'ok',
+              note: 'Equation lines extracted. Please review before verification.',
+              lines: [
+                { equation: '2x + 3 = 11', uncertain: false },
+                { equation: '2x = 8', uncertain: true },
+              ],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          )
+        },
+      },
+    )
+
+    assert.equal(capturedUrl, '/api/read-image')
+    assert.equal(capturedMethod, 'POST')
+    assert.deepEqual(capturedBody, { mime: 'image/jpeg', image: sampleDataUrl })
+    assert.deepEqual(okResult, {
+      status: 'ok',
+      note: 'Equation lines extracted. Please review before verification.',
+      lines: [
+        { equation: '2x + 3 = 11', uncertain: false },
+        { equation: '2x = 8', uncertain: true },
+      ],
+    })
+
+    const unclearResult = await requestImageRead(
+      { mime: 'image/png', image: 'data:image/png;base64,iVBORw0KGgo=' },
+      {
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              status: 'unclear',
+              note: 'No readable equation found.',
+              lines: [],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+      },
+    )
+    assert.deepEqual(unclearResult, {
+      status: 'unclear',
+      note: 'No readable equation found.',
+      lines: [],
+    })
+  })
+
+  it('rejects invalid requests and malformed vision responses', async () => {
+    await assert.rejects(
+      () =>
+        requestImageRead(
+          { mime: 'image/jpeg', image: 'data:image/png;base64,iVBORw0KGgo=' },
+          {
+            fetchImpl: async () => {
+              throw new Error('should not call fetch')
+            },
+          },
+        ),
+      (err: unknown) => err instanceof ApiError && err.kind === 'invalid',
+    )
+
+    assert.equal(parseImageReadResponse(null), null)
+    assert.equal(
+      parseImageReadResponse({
+        status: 'ok',
+        note: 'extra',
+        lines: [{ equation: 'x = 1', uncertain: false }],
+        extra: true,
+      }),
+      null,
+    )
+    assert.equal(
+      parseImageReadResponse({ status: 'ok', note: 'empty ok', lines: [] }),
+      null,
+    )
+    assert.equal(
+      parseImageReadResponse({
+        status: 'unclear',
+        note: 'bad unclear',
+        lines: [{ equation: 'x = 1', uncertain: false }],
+      }),
+      null,
+    )
+    assert.equal(
+      parseImageReadResponse({
+        status: 'ok',
+        note: 'too many lines',
+        lines: Array.from({ length: MAX_VISION_LINES + 1 }, () => ({
+          equation: 'x = 1',
+          uncertain: false,
+        })),
+      }),
+      null,
+    )
+    assert.equal(
+      parseImageReadResponse({
+        status: 'ok',
+        note: 'too long equation',
+        lines: [{ equation: 'x'.repeat(MAX_EQUATION_LENGTH + 1), uncertain: false }],
+      }),
+      null,
+    )
+
+    await assert.rejects(
+      () =>
+        requestImageRead(
+          { mime: 'image/jpeg', image: sampleDataUrl },
+          {
+            fetchImpl: async () =>
+              new Response(
+                JSON.stringify({
+                  status: 'ok',
+                  note: 'bad line key',
+                  lines: [{ equation: 'x = 1', uncertain: false, confidence: 1 }],
+                }),
+                { status: 200 },
+              ),
+          },
+        ),
+      (err: unknown) => err instanceof ApiError && err.status === 502 && err.kind === 'invalid',
+    )
+  })
+
+  it('handles 503, 504, timeout, network, and abort without retrying', async () => {
+    for (const status of [503, 504, 429]) {
+      let calls = 0
+      await assert.rejects(
+        () =>
+          requestImageRead(
+            { mime: 'image/jpeg', image: sampleDataUrl },
+            {
+              fetchImpl: async () => {
+                calls++
+                return new Response(JSON.stringify({ error: 'nope' }), { status })
+              },
+            },
+          ),
+        (err: unknown) =>
+          err instanceof ApiError && err.kind === 'http' && err.status === status,
+      )
+      assert.equal(calls, 1)
+    }
+
+    let timeoutCalls = 0
+    await assert.rejects(
+      () =>
+        requestImageRead(
+          { mime: 'image/jpeg', image: sampleDataUrl },
+          {
+            timeoutMs: 20,
+            fetchImpl: async (_url, init) => {
+              timeoutCalls++
+              return new Promise<Response>((_resolve, reject) => {
+                init?.signal?.addEventListener('abort', () =>
+                  reject(init.signal?.reason),
+                )
+              })
+            },
+          },
+        ),
+      (err: unknown) =>
+        err instanceof ApiError && err.kind === 'timeout' && err.status === 504,
+    )
+    assert.equal(timeoutCalls, 1)
+
+    let netCalls = 0
+    await assert.rejects(
+      () =>
+        requestImageRead(
+          { mime: 'image/jpeg', image: sampleDataUrl },
+          {
+            fetchImpl: async () => {
+              netCalls++
+              throw new TypeError('Offline')
+            },
+          },
+        ),
+      (err: unknown) => err instanceof ApiError && err.kind === 'network',
+    )
+    assert.equal(netCalls, 1)
+
+    const controller = new AbortController()
+    controller.abort()
+    await assert.rejects(
+      () =>
+        requestImageRead(
+          { mime: 'image/jpeg', image: sampleDataUrl },
           {
             signal: controller.signal,
             fetchImpl: async (_url, init) => {
