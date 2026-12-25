@@ -15,7 +15,7 @@
       "destination": "/api/index"
     },
     {
-      "source": "/api/(?!index(?:\\.mjs)?$)(.*)",
+      "source": "/api/((?!index(?:\\.mjs)?$).*)",
       "destination": "/api/index?__route=$1"
     },
     {
