@@ -1,46 +1,73 @@
-# LearnOwl Server (Milestone 3: Coach & Vision API)
+# LearnOwl Server (Production-Ready Unified Backend)
 
-Unified Node.js backend using **Node.js built-in modules only** (no Express, SDKs, or external dependencies).
+Unified Node.js backend using **Node.js built-in modules only** (no Express, SDKs, or external dependencies). Serves both `/api/*` endpoints and (in production) the built Vite frontend from `client/dist/` on a single origin.
 
-## Local Environment Setup
+## Why Frontend and Backend Share One Origin
 
-Copy [`.env.example`](../.env.example) to `.env` in the repository root only when you want to enable optional server-side AI features:
+- The frontend uses relative `/api/*` URLs (`/api/ready`, `/api/coach`, `/api/read-image`).
+- Sharing one origin avoids cross-origin CORS friction while keeping strict origin validation enabled.
+- All provider API keys (`GEMINI_API_KEY`) stay strictly server-side — never bundled into Vite `VITE_*` variables.
+- Local development uses Vite's dev proxy (`client/vite.config.ts`) so local behavior mirrors production.
+
+## Local Development Setup
+
+Copy [`.env.example`](../.env.example) to `.env` in the repository root only if you want optional Gemini features locally:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
 - Never commit `.env` (it is ignored by `.gitignore`).
-- Never place provider keys in `VITE_*` variables or paste real keys into chat.
 - On CLI startup (`node server/server.mjs`), Node 24's built-in `process.loadEnvFile()` loads the root `.env` if present. Importing server modules never mutates `process.env` or starts the server.
 
-## Start the Backend
-
-From the repository root:
+Start the backend (binds `127.0.0.1:4317` by default; works even without `client/dist/` or API keys):
 
 ```powershell
 node server/server.mjs
 ```
 
-Default local address: `http://127.0.0.1:4317`.  
-The server starts cleanly even when **no** provider API keys are configured.
+In a second terminal, start the Vite dev server (proxies `/api` to `http://127.0.0.1:4317`):
 
-## Environment Variables
+```powershell
+npm run dev --prefix client
+```
 
-See [`.env.example`](../.env.example) for placeholders:
+## Local Production Preview
 
-- `PORT` — Production port (takes precedence over `API_PORT`; defaults host binding to `0.0.0.0`).
-- `API_PORT` — Development backend port (default `4317`; also read by Vite's `/api` dev proxy).
-- `APP_ORIGIN` — Comma-separated allowed browser origins (defaults to `http://localhost:5173,http://127.0.0.1:5173`).
-- `COACH_RATE_LIMIT_MAX` — Per-IP requests per minute allowed on `POST /api/coach` (default `12`).
-- `VISION_RATE_LIMIT_MAX` — Per-IP requests per minute allowed on `POST /api/read-image` (default `5`).
-- `GEMINI_API_KEY` — Enables `coach` and `vision` in `/api/ready` and authenticates Gemini REST requests via `x-goog-api-key`.
-- `GEMINI_MODEL` — Configurable Gemini model ID (default `gemini-3.8-flash`). Verify access/quota in your own Gemini project.
-- `GEMINI_TIMEOUT_MS` — Configurable coach upstream timeout in ms (default `30000`, max `60000`).
-- `GEMINI_VISION_TIMEOUT_MS` — Configurable vision upstream timeout in ms (default `45000`, max `60000`).
-- `SARVAM_API_KEY` — Reserved for future voice endpoint (`voice` remains `false` in Milestone 3).
+Build the frontend, then run the server in production mode (serves `client/dist/` and `/api/*` together on `0.0.0.0:<PORT>`):
 
-## Run Backend Tests
+```powershell
+npm ci --prefix client
+npm run build --prefix client
+$env:NODE_ENV = 'production'; $env:PORT = '4317'; node server/server.mjs
+```
+
+The server fails fast with a clear startup error if `client/dist/index.html` is missing when `NODE_ENV=production`.
+
+## Render Blueprint Deployment
+
+No live Render deployment has been created yet. When ready to deploy:
+
+1. Push the approved repository state to GitHub (never commit `.env`).
+2. In Render Dashboard, choose **New → Blueprint** and select the repository (Render reads [`render.yaml`](../render.yaml) and [`.node-version`](../.node-version) = `24.14.0`).
+3. Render creates one Web Service (`learnowl`, region `singapore`, plan `free`):
+   - **Build command:** `npm ci --prefix client && npm run build --prefix client`
+   - **Start command:** `node server/server.mjs`
+   - **Health check path:** `/api/ready`
+4. Configure secrets in Render Dashboard (**Environment** tab):
+   - `GEMINI_API_KEY` — your Gemini API key (configured as `sync: false` in `render.yaml`; never commit it).
+   - `GEMINI_MODEL` — defaults to `gemini-3.6-flash` in `render.yaml` (override if your key uses a different model).
+   - `GEMINI_TIMEOUT_MS` — `30000` (max `60000`).
+   - `GEMINI_VISION_TIMEOUT_MS` — `45000` (max `60000`).
+   - `COACH_RATE_LIMIT_MAX` — `12` requests/min per IP.
+   - `VISION_RATE_LIMIT_MAX` — `5` requests/min per IP.
+   - Do **not** set `PORT` manually; Render supplies `process.env.PORT`.
+5. **After Render assigns the service URL**, add:
+   - `APP_ORIGIN=https://<your-service>.onrender.com`
+   (comma-separated with no trailing slashes if you also attach a custom domain).  
+   In production without `APP_ORIGIN`, the server allows only same-origin `https://<Host>` requests (plus loopback `http://` for local testing) and rejects arbitrary cross-origin and forwarded-header spoofing attempts. Setting `APP_ORIGIN` pins allowed origins strictly to that list.
+
+## Run Tests
 
 From the repository root:
 
@@ -48,33 +75,27 @@ From the repository root:
 node --test server/tests/*.test.mjs
 ```
 
-## Vite Development Proxy
-
-`client/vite.config.ts` proxies `/api` requests to `http://127.0.0.1:<API_PORT>` (default `4317`). The frontend calls `/api/ready`, `/api/coach`, and `/api/read-image` via `client/src/api.ts`.
-
 ## Currently Implemented Endpoints
 
-- `GET /api/ready` — Returns configured capability booleans (`{ coach, plan, exercise, vision, voice }`). In Milestone 3, `coach` and `vision` turn `true` when `GEMINI_API_KEY` is configured; `plan`, `exercise`, and `voice` remain `false`. Flags indicate configured capability, **not** live provider availability.
+- `GET /api/ready` — Returns configured capability booleans (`{ coach, plan, exercise, vision, voice }`). `coach` and `vision` turn `true` when `GEMINI_API_KEY` is configured; `plan`, `exercise`, and `voice` remain `false`. Flags indicate configured capability, **not** live provider availability.
 - `OPTIONS /api/ready` — CORS preflight for allowed origins.
 - `POST /api/coach` — Classifies student intent into a structured `{ topic, style }` suggestion using Gemini REST `generateContent`. Never solves equations or returns free-form explanations.
   - Request (max `2 KB`, `Content-Type: application/json`): `{ "text": string (1–320 chars), "previous"?: PreviousTopic }`.
-  - Allowed `previous` topics (11): `balance`, `sign`, `divide`, `zero`, `brackets`, `fraction`, `cancel`, `variable`, `next`, `verify`, `solution`.
-  - Allowed response `topic` (9): `balance`, `sign`, `divide`, `zero`, `brackets`, `fraction`, `cancel`, `variable`, `next`.
-  - Allowed response `style` (3): `concept`, `example`, `hint`.
-  - Protected by server-side privacy/prompt-injection checks, dedicated per-IP rate limiting, strict response schema validation, and a configurable timeout (default `30s`, max `60s`) with no retries.
-- `OPTIONS /api/coach` — CORS preflight for allowed origins.
+  - Protected by server-side privacy/prompt-injection checks, dedicated per-IP rate limiting, strict schema validation, and configurable timeout (default `30s`, max `60s`) with no retries.
 - `POST /api/read-image` — Transcribes visible mathematical equations from a cropped notebook image using Gemini multimodal REST `generateContent`. Never grades, solves, or persists uploaded images to disk.
   - Request (max `2.5 MB` JSON body, `Content-Type: application/json`): `{ "mime": "image/jpeg" | "image/png" | "image/webp", "image": "data:<mime>;base64,..." }`.
   - Validates matching data URL MIME, canonical base64, real image magic bytes, and decoded image size limit (`~1.8 MB`).
-  - Response: `{ "status": "ok" | "unclear", "note": string, "lines": Array<{ "equation": string (1–160 chars), "uncertain": boolean }> (max 12 lines) }`.
-  - Protected by dedicated per-IP rate limiting (default `5/min`), strict response schema validation, metadata-only error logging, and a configurable timeout (default `45s`, max `60s`) with no retries.
-- `OPTIONS /api/read-image` — CORS preflight for allowed origins.
+  - Protected by dedicated per-IP rate limiting (default `5/min`), strict schema validation, metadata-only error logging, and configurable timeout (default `45s`, max `60s`) with no retries.
+- Unknown `/api/*` routes return `404 JSON`; unsupported methods return `405 JSON`.
+- Non-API `GET`/`HEAD` requests in production serve `client/dist/` (hashed assets cached `immutable`, `index.html` `no-cache`, clean SPA routes fall back to `index.html`, missing assets/dotfiles/traversal return `400`/`404`).
 
-All other routes return `404 JSON`; unsupported methods return `405 JSON`.
+## Current Limitations
 
-## Not Yet Implemented
-
-`/api/plan`, `/api/exercise`, and `/api/voice` (and any Sarvam calls) are **not** implemented in Milestone 3.
+- `/api/plan`, `/api/exercise`, and `/api/voice` (and any Sarvam calls) are **not** implemented yet.
+- No database: student profiles, practice progress, and notebook state remain browser-local.
+- Rate limiters are in-memory and reset on restarts or Render free-tier cold starts.
+- Because `trustProxy` defaults to `false`, requests behind Render's reverse proxy share the proxy socket address for per-IP rate limiting unless trusted proxy configuration is intentionally enabled later.
+- Render's free tier may spin down after inactivity, causing cold-start latency on the first request.
 
 ## Browser-Local Features (Work Without Backend)
 

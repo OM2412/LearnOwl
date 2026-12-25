@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: learnowl
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --prefix client && npm run build --prefix client
+    startCommand: node server/server.mjs
+    healthCheckPath: /api/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.6-flash
+      - key: GEMINI_TIMEOUT_MS
+        value: "30000"
+      - key: GEMINI_VISION_TIMEOUT_MS
+        value: "45000"
+      - key: COACH_RATE_LIMIT_MAX
+        value: "12"
+      - key: VISION_RATE_LIMIT_MAX
+        value: "5"

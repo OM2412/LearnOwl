@@ -17,7 +17,10 @@ export function sendJson(res, status, payload, extraHeaders = {}) {
   res.end(JSON.stringify(payload))
 }
 
-export function isAllowedOrigin(req, allowedOrigins = []) {
+const VALID_HOST_PATTERN = /^(?:[a-z0-9.-]+|\[::1\])(?::\d{1,5})?$/i
+const LOOPBACK_HOST_PATTERN = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i
+
+export function isAllowedOrigin(req, allowedOrigins = [], options = {}) {
   const rawOrigin = req.headers?.origin
   if (rawOrigin === undefined || rawOrigin === null || rawOrigin === '') {
     return { allowed: true, origin: null }
@@ -44,13 +47,23 @@ export function isAllowedOrigin(req, allowedOrigins = []) {
     return { allowed: true, origin: rawOrigin }
   }
 
+  if (options.strictOriginAllowlist) {
+    return { allowed: false, origin: rawOrigin }
+  }
+
+  // Only inspect the Host header; never trust forwarded host/protocol headers.
   const host = req.headers?.host
-  if (
-    typeof host === 'string' &&
-    host.length > 0 &&
-    (rawOrigin === `http://${host}` || rawOrigin === `https://${host}`)
-  ) {
-    return { allowed: true, origin: rawOrigin }
+  if (typeof host === 'string' && VALID_HOST_PATTERN.test(host)) {
+    if (options.isProduction) {
+      if (rawOrigin === `https://${host}`) {
+        return { allowed: true, origin: rawOrigin }
+      }
+      if (LOOPBACK_HOST_PATTERN.test(host) && rawOrigin === `http://${host}`) {
+        return { allowed: true, origin: rawOrigin }
+      }
+    } else if (rawOrigin === `http://${host}` || rawOrigin === `https://${host}`) {
+      return { allowed: true, origin: rawOrigin }
+    }
   }
 
   return { allowed: false, origin: rawOrigin }

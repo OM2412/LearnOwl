@@ -1,7 +1,10 @@
+import { fileURLToPath } from 'node:url'
+
 export const DEFAULTS = Object.freeze({
   port: 4317,
   devHost: '127.0.0.1',
   prodHost: '0.0.0.0',
+  staticDir: fileURLToPath(new URL('../client/dist', import.meta.url)),
   rateLimitWindowMs: 60_000,
   rateLimitMax: 60,
   coachRateLimitWindowMs: 60_000,
@@ -71,6 +74,7 @@ function parsePositiveInt(raw, fallback) {
 }
 
 export function loadConfig(env = process.env, overrides = {}) {
+  const isProduction = (overrides.nodeEnv ?? env.NODE_ENV) === 'production'
   const port = parsePort(
     overrides.port ?? env.PORT ?? env.API_PORT,
     DEFAULTS.port,
@@ -78,16 +82,27 @@ export function loadConfig(env = process.env, overrides = {}) {
   const host =
     overrides.host ??
     env.HOST ??
-    (env.PORT ? DEFAULTS.prodHost : DEFAULTS.devHost)
+    (isProduction || env.PORT ? DEFAULTS.prodHost : DEFAULTS.devHost)
 
   let allowedOrigins
+  let strictOriginAllowlist = false
   if (Array.isArray(overrides.allowedOrigins)) {
     allowedOrigins = parseOrigins(overrides.allowedOrigins.join(','))
+    strictOriginAllowlist = isProduction && allowedOrigins.length > 0
   } else if (typeof env.APP_ORIGIN === 'string' && env.APP_ORIGIN.trim()) {
     allowedOrigins = parseOrigins(env.APP_ORIGIN)
+    strictOriginAllowlist = isProduction && allowedOrigins.length > 0
+  } else if (isProduction) {
+    allowedOrigins = []
   } else {
     allowedOrigins = [...DEFAULTS.defaultOrigins]
   }
+
+  const staticDir = overrides.staticDir ?? DEFAULTS.staticDir
+  const serveStatic =
+    overrides.serveStatic !== undefined
+      ? Boolean(overrides.serveStatic)
+      : isProduction || Boolean(overrides.staticDir)
 
   const rateLimitWindowMs = parsePositiveInt(
     overrides.rateLimitWindowMs ?? env.RATE_LIMIT_WINDOW_MS,
@@ -124,7 +139,11 @@ export function loadConfig(env = process.env, overrides = {}) {
   return Object.freeze({
     port,
     host,
+    isProduction,
     allowedOrigins: Object.freeze(allowedOrigins),
+    strictOriginAllowlist,
+    staticDir,
+    serveStatic,
     rateLimitWindowMs,
     rateLimitMax,
     coachRateLimitWindowMs,

@@ -22,6 +22,7 @@ import {
   validateVisionRequest,
   validateVisionResponse,
 } from './validators/vision.mjs'
+import { assertStaticAssetsExist, createStaticHandler } from './static.mjs'
 
 export function getReadyPayload(config) {
   const geminiConfigured = Boolean(config?.capabilities?.gemini)
@@ -84,6 +85,9 @@ export function createRequestHandler(config, options = {}) {
       fetchImpl: options.fetchImpl,
       log,
     })
+  const staticHandler = config.serveStatic
+    ? (options.staticHandler ?? createStaticHandler(config.staticDir))
+    : null
 
   return async function handleRequest(req, res) {
     const signal = createRequestAbortSignal(req, res)
@@ -92,7 +96,16 @@ export function createRequestHandler(config, options = {}) {
       const url = new URL(req.url ?? '/', 'http://localhost')
       pathname = url.pathname
 
-      const originCheck = isAllowedOrigin(req, config.allowedOrigins)
+      const isApiRoute = pathname === '/api' || pathname.startsWith('/api/')
+      if (!isApiRoute && staticHandler) {
+        await staticHandler(req, res, pathname)
+        return
+      }
+
+      const originCheck = isAllowedOrigin(req, config.allowedOrigins, {
+        isProduction: config.isProduction,
+        strictOriginAllowlist: config.strictOriginAllowlist,
+      })
       if (!originCheck.allowed) {
         sendJson(res, 403, { error: 'Origin not allowed' })
         return
@@ -282,6 +295,9 @@ export function createRequestHandler(config, options = {}) {
 export function createServer(options = {}) {
   const config =
     options.config ?? loadConfig(options.env ?? process.env, options.overrides)
+  if (config.serveStatic && !options.staticHandler) {
+    assertStaticAssetsExist(config.staticDir)
+  }
   const geminiConfig = loadGeminiConfig(
     options.env ?? process.env,
     options.geminiOverrides,

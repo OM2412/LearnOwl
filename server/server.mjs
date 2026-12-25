@@ -57,5 +57,10 @@ export function startServer(options = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   loadLocalEnvFile()
-  startServer()
+  try {
+    startServer()
+  } catch (error) {
+    console.error(error?.message ?? error)
+    process.exit(1)
+  }
 }
