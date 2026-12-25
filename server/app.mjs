@@ -199,9 +199,13 @@ export function createRequestHandler(config, options = {}) {
 export function createServer(options = {}) {
   const config =
     options.config ?? loadConfig(options.env ?? process.env, options.overrides)
+  const geminiConfig = loadGeminiConfig(
+    options.env ?? process.env,
+    options.geminiOverrides,
+  )
   const server = createHttpServer(createRequestHandler(config, options))
   server.headersTimeout = 10_000
-  server.requestTimeout = 30_000
+  server.requestTimeout = Math.max(30_000, geminiConfig.timeoutMs + 5_000)
   server.keepAliveTimeout = 5_000
   server.on('clientError', (_err, socket) => {
     if (socket.writable && !socket.destroyed) {

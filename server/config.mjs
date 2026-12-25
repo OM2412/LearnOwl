@@ -8,7 +8,8 @@ export const DEFAULTS = Object.freeze({
   coachRateLimitMax: 12,
   maxJsonBytes: 16 * 1024,
   geminiModel: 'gemini-3.8-flash',
-  geminiTimeoutMs: 8_000,
+  geminiTimeoutMs: 30_000,
+  maxGeminiTimeoutMs: 60_000,
   defaultOrigins: Object.freeze([
     'http://localhost:5173',
     'http://127.0.0.1:5173',
@@ -123,6 +124,15 @@ export function loadConfig(env = process.env, overrides = {}) {
 
 const VALID_MODEL_PATTERN = /^[a-z0-9][a-z0-9._-]{1,63}$/i
 
+function parseBoundedPositiveInt(raw, fallback, max) {
+  if (raw === undefined || raw === null || raw === '') return fallback
+  const text = String(raw).trim()
+  if (!/^\d+$/.test(text)) return fallback
+  const value = Number(text)
+  if (!Number.isSafeInteger(value) || value <= 0) return fallback
+  return Math.min(value, max)
+}
+
 export function loadGeminiConfig(env = process.env, overrides = {}) {
   const candidateKey =
     overrides.apiKey !== undefined ? overrides.apiKey : env.GEMINI_API_KEY
@@ -136,9 +146,10 @@ export function loadGeminiConfig(env = process.env, overrides = {}) {
     ? rawModel
     : DEFAULTS.geminiModel
 
-  const timeoutMs = parsePositiveInt(
+  const timeoutMs = parseBoundedPositiveInt(
     overrides.timeoutMs ?? env.GEMINI_TIMEOUT_MS,
     DEFAULTS.geminiTimeoutMs,
+    DEFAULTS.maxGeminiTimeoutMs,
   )
 
   return { apiKey, model, timeoutMs }

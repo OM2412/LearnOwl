@@ -1,3 +1,4 @@
+import { DEFAULTS } from '../config.mjs'
 import { HttpError } from '../security.mjs'
 import {
   COACH_STYLES,
@@ -62,18 +63,24 @@ export function buildCoachGenerateContentBody({ text, previous }) {
 export function createGeminiCoachProvider({
   apiKey,
   model,
-  timeoutMs = 8_000,
+  timeoutMs = DEFAULTS.geminiTimeoutMs,
   fetchImpl = globalThis.fetch,
 } = {}) {
+  const effectiveTimeoutMs =
+    Number.isInteger(timeoutMs) && timeoutMs > 0
+      ? Math.min(timeoutMs, DEFAULTS.maxGeminiTimeoutMs)
+      : DEFAULTS.geminiTimeoutMs
+
   return async function classifyCoach({ text, previous }, { signal } = {}) {
     if (!apiKey) {
       throw new HttpError(503, 'AI coach is not configured')
     }
 
     const endpoint = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent`
+    const timeoutSignal = AbortSignal.timeout(effectiveTimeoutMs)
     const requestSignal = signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
-      : AbortSignal.timeout(timeoutMs)
+      ? AbortSignal.any([signal, timeoutSignal])
+      : timeoutSignal
 
     let response
     try {
@@ -91,7 +98,7 @@ export function createGeminiCoachProvider({
       if (signal?.aborted) {
         throw new HttpError(499, 'Client closed request')
       }
-      if (error?.name === 'TimeoutError') {
+      if (timeoutSignal.aborted || error?.name === 'TimeoutError') {
         throw new HttpError(504, 'Coach provider timed out')
       }
       throw new HttpError(503, 'Coach provider unavailable')
@@ -99,7 +106,10 @@ export function createGeminiCoachProvider({
 
     if (!response.ok) {
       if (response.status === 429) {
-        throw new HttpError(429, 'Coach provider rate limited')
+        throw new HttpError(503, 'Coach provider temporarily unavailable')
+      }
+      if (response.status === 401 || response.status === 403) {
+        throw new HttpError(503, 'AI coach is unavailable')
       }
       throw new HttpError(502, 'Coach provider unavailable')
     }
@@ -107,9 +117,12 @@ export function createGeminiCoachProvider({
     let data
     try {
       data = await response.json()
-    } catch {
+    } catch (error) {
       if (signal?.aborted) {
         throw new HttpError(499, 'Client closed request')
+      }
+      if (timeoutSignal.aborted || error?.name === 'TimeoutError') {
+        throw new HttpError(504, 'Coach provider timed out')
       }
       throw new HttpError(502, 'Invalid coach response')
     }

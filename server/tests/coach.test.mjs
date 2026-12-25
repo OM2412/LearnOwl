@@ -2,6 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from '../app.mjs'
+import { DEFAULTS, loadGeminiConfig } from '../config.mjs'
 import {
   COACH_RESPONSE_JSON_SCHEMA,
   COACH_SYSTEM_INSTRUCTION,
@@ -351,13 +352,36 @@ describe('coach: D. failure handling, rate limiting, and origin checks', () => {
     )
   })
 
-  it('sanitizes provider HTTP 400/401/429/500 errors and never leaks upstream bodies or keys', async () => {
+  it('validates GEMINI_TIMEOUT_MS default, valid, invalid, negative, and over-limit values', () => {
+    assert.equal(DEFAULTS.geminiTimeoutMs, 30_000)
+    assert.equal(loadGeminiConfig({}).timeoutMs, 30_000)
+
+    assert.equal(loadGeminiConfig({ GEMINI_TIMEOUT_MS: '15000' }).timeoutMs, 15_000)
+    assert.equal(loadGeminiConfig({ GEMINI_TIMEOUT_MS: '30000' }).timeoutMs, 30_000)
+    assert.equal(loadGeminiConfig({ GEMINI_TIMEOUT_MS: '60000' }).timeoutMs, 60_000)
+    assert.equal(loadGeminiConfig({}, { timeoutMs: 12_000 }).timeoutMs, 12_000)
+
+    for (const bad of ['', '   ', 'abc', '12.5', '0', '-5000', '-1']) {
+      assert.equal(
+        loadGeminiConfig({ GEMINI_TIMEOUT_MS: bad }).timeoutMs,
+        30_000,
+        `expected default 30000 for GEMINI_TIMEOUT_MS="${bad}"`,
+      )
+    }
+
+    assert.equal(loadGeminiConfig({ GEMINI_TIMEOUT_MS: '60001' }).timeoutMs, 60_000)
+    assert.equal(loadGeminiConfig({ GEMINI_TIMEOUT_MS: '120000' }).timeoutMs, 60_000)
+  })
+
+  it('sanitizes provider HTTP 400/401/403/429/500 errors and never leaks upstream bodies or keys', async () => {
     const cases = [
       { upstream: 400, expected: 502 },
-      { upstream: 401, expected: 502 },
-      { upstream: 429, expected: 429 },
+      { upstream: 401, expected: 503 },
+      { upstream: 403, expected: 503 },
+      { upstream: 429, expected: 503 },
       { upstream: 500, expected: 502 },
     ]
+    const studentQuestion = 'Why both sides?'
     for (const { upstream, expected } of cases) {
       let attempts = 0
       await withServer(
@@ -366,17 +390,21 @@ describe('coach: D. failure handling, rate limiting, and origin checks', () => {
           fetchImpl: async () => {
             attempts++
             return new Response(
-              JSON.stringify({ error: `RAW_UPSTREAM_LEAK_${FAKE_GEMINI_KEY}` }),
+              JSON.stringify({
+                error: `RAW_UPSTREAM_LEAK_${FAKE_GEMINI_KEY}_${studentQuestion}`,
+              }),
               { status: upstream, headers: { 'Content-Type': 'application/json' } },
             )
           },
         },
         async (baseUrl) => {
-          const res = await postCoach(baseUrl, { text: 'Why both sides?' })
+          const res = await postCoach(baseUrl, { text: studentQuestion })
           assert.equal(res.status, expected)
           const bodyText = await res.text()
           assert.equal(bodyText.includes('RAW_UPSTREAM_LEAK'), false)
           assert.equal(bodyText.includes(FAKE_GEMINI_KEY), false)
+          assert.equal(bodyText.includes(studentQuestion), false)
+          assert.equal(bodyText.includes('Classify one Class 8'), false)
           assert.equal(attempts, 1, 'must not automatically retry upstream calls')
         },
       )
