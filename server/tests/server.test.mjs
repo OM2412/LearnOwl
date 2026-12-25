@@ -88,7 +88,7 @@ describe('server: config and boot', () => {
 })
 
 describe('server: GET /api/ready capability flags and headers', () => {
-  it('sets Gemini flags true only when GEMINI_API_KEY is configured', async () => {
+  it('sets coach flag true only when GEMINI_API_KEY is configured', async () => {
     const fakeKey = 'DUMMY_GEMINI_KEY_VALUE_12345'
     await withServer(
       { env: { GEMINI_API_KEY: fakeKey, GEMINI_MODEL: 'hidden-model-id' } },
@@ -100,16 +100,16 @@ describe('server: GET /api/ready capability flags and headers', () => {
         assert.equal(text.includes('hidden-model-id'), false)
         assert.deepEqual(JSON.parse(text), {
           coach: true,
-          plan: true,
-          exercise: true,
-          vision: true,
+          plan: false,
+          exercise: false,
+          vision: false,
           voice: false,
         })
       },
     )
   })
 
-  it('sets voice flag true only when SARVAM_API_KEY is configured', async () => {
+  it('keeps voice flag false until the voice endpoint is implemented', async () => {
     const fakeKey = 'DUMMY_SARVAM_KEY_VALUE_12345'
     await withServer({ env: { SARVAM_API_KEY: fakeKey } }, async (baseUrl) => {
       const response = await fetch(`${baseUrl}/api/ready`)
@@ -121,7 +121,7 @@ describe('server: GET /api/ready capability flags and headers', () => {
         plan: false,
         exercise: false,
         vision: false,
-        voice: true,
+        voice: false,
       })
     })
   })
@@ -139,7 +139,7 @@ describe('server: GET /api/ready capability flags and headers', () => {
 describe('server: routing and HTTP methods', () => {
   it('returns 404 JSON with no-store for unknown and unimplemented routes', async () => {
     await withServer({ env: {} }, async (baseUrl) => {
-      for (const path of ['/api/unknown', '/api/coach', '/api/read-image', '/outside']) {
+      for (const path of ['/api/unknown', '/api/plan', '/api/read-image', '/outside']) {
         const response = await fetch(`${baseUrl}${path}`)
         assert.equal(response.status, 404, `expected 404 for ${path}`)
         assert.match(response.headers.get('content-type') ?? '', /^application\/json/i)

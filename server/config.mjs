@@ -4,7 +4,11 @@ export const DEFAULTS = Object.freeze({
   prodHost: '0.0.0.0',
   rateLimitWindowMs: 60_000,
   rateLimitMax: 60,
+  coachRateLimitWindowMs: 60_000,
+  coachRateLimitMax: 12,
   maxJsonBytes: 16 * 1024,
+  geminiModel: 'gemini-3.8-flash',
+  geminiTimeoutMs: 8_000,
   defaultOrigins: Object.freeze([
     'http://localhost:5173',
     'http://127.0.0.1:5173',
@@ -88,9 +92,17 @@ export function loadConfig(env = process.env, overrides = {}) {
     overrides.rateLimitMax ?? env.RATE_LIMIT_MAX,
     DEFAULTS.rateLimitMax,
   )
+  const coachRateLimitWindowMs = parsePositiveInt(
+    overrides.coachRateLimitWindowMs ?? env.COACH_RATE_LIMIT_WINDOW_MS,
+    DEFAULTS.coachRateLimitWindowMs,
+  )
+  const coachRateLimitMax = parsePositiveInt(
+    overrides.coachRateLimitMax ?? env.COACH_RATE_LIMIT_MAX,
+    DEFAULTS.coachRateLimitMax,
+  )
   const trustProxy = Boolean(overrides.trustProxy ?? false)
 
-  // Expose configuration booleans only; never retain raw API keys in config.
+  // Expose configuration booleans only; never retain raw API keys or model names in config.
   const capabilities = Object.freeze({
     gemini: hasConfiguredKey(env.GEMINI_API_KEY),
     sarvam: hasConfiguredKey(env.SARVAM_API_KEY),
@@ -102,7 +114,32 @@ export function loadConfig(env = process.env, overrides = {}) {
     allowedOrigins: Object.freeze(allowedOrigins),
     rateLimitWindowMs,
     rateLimitMax,
+    coachRateLimitWindowMs,
+    coachRateLimitMax,
     trustProxy,
     capabilities,
   })
+}
+
+const VALID_MODEL_PATTERN = /^[a-z0-9][a-z0-9._-]{1,63}$/i
+
+export function loadGeminiConfig(env = process.env, overrides = {}) {
+  const candidateKey =
+    overrides.apiKey !== undefined ? overrides.apiKey : env.GEMINI_API_KEY
+  const apiKey = hasConfiguredKey(candidateKey) ? candidateKey.trim() : null
+
+  const rawModel =
+    typeof (overrides.model ?? env.GEMINI_MODEL) === 'string'
+      ? (overrides.model ?? env.GEMINI_MODEL).trim()
+      : ''
+  const model = VALID_MODEL_PATTERN.test(rawModel)
+    ? rawModel
+    : DEFAULTS.geminiModel
+
+  const timeoutMs = parsePositiveInt(
+    overrides.timeoutMs ?? env.GEMINI_TIMEOUT_MS,
+    DEFAULTS.geminiTimeoutMs,
+  )
+
+  return { apiKey, model, timeoutMs }
 }

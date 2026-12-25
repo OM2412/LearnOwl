@@ -1,8 +1,16 @@
-import { pathToFileURL } from 'node:url'
+import { existsSync } from 'node:fs'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createServer, getReadyPayload } from './app.mjs'
 import { loadConfig } from './config.mjs'
 
 export { createServer, getReadyPayload, loadConfig }
+
+function loadLocalEnvFile() {
+  const envPath = fileURLToPath(new URL('../.env', import.meta.url))
+  if (existsSync(envPath) && typeof process.loadEnvFile === 'function') {
+    process.loadEnvFile(envPath)
+  }
+}
 
 export function startServer(options = {}) {
   const config =
@@ -48,5 +56,6 @@ export function startServer(options = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  loadLocalEnvFile()
   startServer()
 }

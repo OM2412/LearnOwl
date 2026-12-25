@@ -1,22 +1,31 @@
 import { createServer as createHttpServer } from 'node:http'
-import { loadConfig } from './config.mjs'
+import { loadConfig, loadGeminiConfig } from './config.mjs'
+import { createGeminiCoachProvider } from './providers/gemini.mjs'
 import {
+  HttpError,
   applyCorsHeaders,
   createRateLimiter,
   createRequestAbortSignal,
+  hasJsonContentType,
   isAllowedOrigin,
+  readJsonBody,
   sendJson,
 } from './security.mjs'
+import {
+  MAX_COACH_BODY_BYTES,
+  validateCoachRequest,
+  validateCoachResponse,
+} from './validators/coach.mjs'
 
 export function getReadyPayload(config) {
   const geminiConfigured = Boolean(config?.capabilities?.gemini)
-  const sarvamConfigured = Boolean(config?.capabilities?.sarvam)
+  // Milestone 2 implements /api/coach only; other routes stay false until implemented.
   return {
     coach: geminiConfigured,
-    plan: geminiConfigured,
-    exercise: geminiConfigured,
-    vision: geminiConfigured,
-    voice: sarvamConfigured,
+    plan: false,
+    exercise: false,
+    vision: false,
+    voice: false,
   }
 }
 
@@ -31,6 +40,23 @@ export function createRequestHandler(config, options = {}) {
       windowMs: config.rateLimitWindowMs,
       maxRequests: config.rateLimitMax,
       trustProxy: config.trustProxy,
+    })
+  const coachRateLimiter =
+    options.coachRateLimiter ??
+    createRateLimiter({
+      windowMs: config.coachRateLimitWindowMs,
+      maxRequests: config.coachRateLimitMax,
+      trustProxy: config.trustProxy,
+    })
+  const geminiConfig = loadGeminiConfig(
+    options.env ?? process.env,
+    options.geminiOverrides,
+  )
+  const coachProvider =
+    options.coachProvider ??
+    createGeminiCoachProvider({
+      ...geminiConfig,
+      fetchImpl: options.fetchImpl,
     })
   const log = options.log ?? defaultLog
 
@@ -87,8 +113,73 @@ export function createRequestHandler(config, options = {}) {
         return
       }
 
+      if (pathname === '/api/coach') {
+        if (req.method === 'OPTIONS') {
+          res.writeHead(204, {
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+          })
+          res.end()
+          return
+        }
+        if (req.method !== 'POST') {
+          sendJson(
+            res,
+            405,
+            { error: 'Method not allowed' },
+            { Allow: 'POST, OPTIONS' },
+          )
+          return
+        }
+
+        const coachLimit = coachRateLimiter.check(req)
+        if (!coachLimit.allowed) {
+          sendJson(
+            res,
+            429,
+            { error: 'Too many requests' },
+            { 'Retry-After': String(coachLimit.retryAfterSeconds) },
+          )
+          return
+        }
+
+        if (!hasJsonContentType(req)) {
+          sendJson(res, 415, { error: 'Content-Type must be application/json' })
+          return
+        }
+
+        const rawBody = await readJsonBody(req, {
+          maxBytes: MAX_COACH_BODY_BYTES,
+          signal,
+        })
+        const validated = validateCoachRequest(rawBody)
+
+        if (!config.capabilities.gemini && !options.coachProvider) {
+          sendJson(res, 503, { error: 'AI coach is not configured' })
+          return
+        }
+
+        const suggestion = await coachProvider(validated, { signal })
+        const safeSuggestion = validateCoachResponse(suggestion)
+        if (!safeSuggestion) {
+          throw new HttpError(502, 'Invalid coach response')
+        }
+
+        if (!signal.aborted) {
+          sendJson(res, 200, safeSuggestion)
+        }
+        return
+      }
+
       sendJson(res, 404, { error: 'Not found' })
     } catch (error) {
+      if (error instanceof HttpError) {
+        if (error.status === 499 || signal.aborted) {
+          return
+        }
+        sendJson(res, error.status, { error: error.message })
+        return
+      }
       log({
         event: 'request_error',
         method: req.method,
