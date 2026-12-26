@@ -1,5 +1,5 @@
 import './tutor-portrait.css'
-import portrait from './om-cosmic.png'
+import portrait from './om-cosmic.webp'
 
 export default function TutorPortrait({speaking,listening,level,meter=false}:{speaking:boolean;listening:boolean;level:number;meter?:boolean}){
  const state=listening?'Listening':speaking?'Speaking':'Ready'

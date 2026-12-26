@@ -1,7 +1,24 @@
-import {apply,check,parse,show,solution,finished,proof} from './algebra'
+import {apply,check,parse,show,solution,finished,proof,hint} from './algebra'
 import {readClaim} from './owl-claims'
-import {explain,topics,type Context,type Reply} from './owl-dialogue'
-import type {Topic} from './owl-intents'
+import {explain,solveRows,topics,type Context,type Reply} from './owl-dialogue'
+import {
+  SUPPORTED_RENDER_STRATEGIES,
+  countHintRequests,
+  formatStrategyPrompt,
+  formatStudentRationale,
+  hasEquationReveal,
+  isMisconceptionClass,
+  recordAssistedReveal,
+  recordExperience,
+  type Episode,
+  type ExperienceState,
+  type OutcomeEvent,
+  type RecordOptions,
+  type StrategyId,
+  type TeachingDecision,
+} from './owl-experience'
+import {classify,type Topic} from './owl-intents'
+import {planUnbalancedBalance,type Scene} from './visual-plan'
 
 export function review(input:string,c:Context,chosen?:Topic):{reply:Reply;advance?:string;cloud:boolean}{
   const say=(a:string,b:string)=>c.english?a:b
@@ -54,4 +71,302 @@ export function coach(value:unknown,c:Context):Reply|null{
     return explain('again',{...c,previous:chosen})
   if(style==='example'||style==='concept')return explain('',c,chosen)
   return null
+}
+
+export type ExperienceReviewOptions = RecordOptions & {
+  allowReveal?: boolean
+}
+
+export type ExperienceReviewResult = {
+  reply: Reply
+  advance?: string
+  cloud: boolean
+  experience: ExperienceState
+  episode: Episode
+  decision: TeachingDecision
+  outcomeEvent: OutcomeEvent | null
+  rationale: string | null
+  canRevealSolution: boolean
+  revealedSolution: boolean
+  hintStage: 0 | 1 | 2
+  assisted: boolean
+  duplicate: boolean
+  visualScenes: readonly Scene[] | null
+}
+
+function buildStrongerHintReply(equation: string, english: boolean): Reply {
+  const say = (a: string, b: string) => (english ? a : b)
+  try {
+    const p = parse(equation)
+    const move = hint(p)
+    if (!move) {
+      return {
+        topic: 'next',
+        text: say(
+          'This equation is already at its final form or special case. Check what remains on each side.',
+          'Yeh equation aakhri step ya special case par hai. Dono sides par kya bacha hai dekho.',
+        ),
+        rows: [{ label: say('Current equation', 'Abhi ki equation'), math: show(p) }],
+        quiz: false,
+        visual: false,
+      }
+    }
+    const [op, value] = move
+    const [lhs, rhs] = show(p).split(' = ')
+    const sign: Record<string, string> = {
+      add: '+',
+      subtract: '−',
+      divide: '÷',
+      multiply: '×',
+      swap: '⇄',
+      simplify: '',
+    }
+    const setup =
+      op === 'swap'
+        ? `${rhs} = ${lhs}`
+        : `(${lhs}) ${sign[op]} (${value}) = (${rhs}) ${sign[op]} (${value})`
+    return {
+      topic: 'next',
+      text: say(
+        'Stronger hint: apply this exact operation to both sides and simplify each side yourself. If you are still stuck, you can reveal the full worked steps below.',
+        'Thoda aur hint: dono taraf yahi exact operation lagao aur khud simplify karo. Agar ab bhi atak rahe ho, neeche se poore steps dekh sakte ho.',
+      ),
+      rows: [
+        { label: say('Current equation', 'Abhi ki equation'), math: show(p) },
+        { label: say('Write on both sides', 'Dono taraf likho'), math: setup },
+      ],
+      quiz: false,
+      visual: false,
+    }
+  } catch {
+    return {
+      topic: 'next',
+      text: say(
+        'Try applying one inverse operation to both sides first.',
+        'Pehle dono taraf ek opposite operation lagane ki koshish karo.',
+      ),
+      rows: [],
+      quiz: false,
+      visual: false,
+    }
+  }
+}
+
+export function reviewWithExperience(
+  input: string,
+  c: Context,
+  experienceState: ExperienceState,
+  chosen?: Topic,
+  options: ExperienceReviewOptions = {},
+): ExperienceReviewResult {
+  const say = (a: string, b: string) => (c.english ? a : b)
+  const supportedStrategies: readonly StrategyId[] =
+    options.supportedStrategies ?? SUPPORTED_RENDER_STRATEGIES
+
+  // 1. Explicit worked-solution reveal path (always recorded as assisted help; never independent success).
+  if (options.allowReveal) {
+    const rev = recordAssistedReveal(experienceState, c.equation, {
+      attemptId: options.attemptId,
+      ts: options.ts,
+    })
+    let rows: Reply['rows']
+    try {
+      rows = solveRows(c.equation, c.english)
+    } catch {
+      rows = []
+    }
+    const decision: TeachingDecision = Object.freeze({
+      strategy: 'worked_micro_step',
+      selectedStrategy: 'worked_micro_step',
+      renderedStrategy: 'worked_micro_step',
+      usedRenderFallback: false,
+      errorClass: 'none',
+      pattern: rev.episode.pattern,
+      misconceptionConfidence: 'insufficient',
+      strategyReliability: 'insufficient',
+      retrievalScope: 'none',
+      adaptedFromExperience: false,
+      skippedStrategies: Object.freeze([]),
+      rationale: 'Explicit worked-solution reveal recorded as assisted help.',
+    })
+    return {
+      reply: {
+        topic: 'solution',
+        text: say(
+          'Here are the worked steps (recorded as assisted help). Study each line, then try a similar equation yourself.',
+          'Yeh poore steps hain (assisted help ke roop mein record hue). Har line samjho, phir ek naya sawaal khud try karo.',
+        ),
+        rows,
+        quiz: false,
+        visual: false,
+      },
+      advance: undefined,
+      cloud: false,
+      experience: rev.state,
+      episode: rev.episode,
+      decision,
+      outcomeEvent: rev.outcomeEvent,
+      rationale: say(
+        'Worked steps shown with assistance.',
+        'Poore steps madad ke saath dikhaye gaye.',
+      ),
+      canRevealSolution: false,
+      revealedSolution: true,
+      hintStage: 2,
+      assisted: true,
+      duplicate: rev.duplicate,
+      visualScenes: null,
+    }
+  }
+
+  // 2. Progressive help gate: intercept direct solution requests AND accidental again/why-after-hint leaks.
+  const trimmed = input.trim()
+  const detectedIntent = chosen ?? classify(trimmed)
+  const isAccidentalSolutionLeak =
+    !chosen &&
+    (detectedIntent === 'again' || detectedIntent === 'why') &&
+    c.previous === 'next'
+  const isSolutionRequest =
+    chosen === 'solution' ||
+    (!chosen && detectedIntent === 'solution') ||
+    isAccidentalSolutionLeak
+
+  if (isSolutionRequest) {
+    const priorHints = countHintRequests(experienceState, c.equation)
+    const recorded = recordExperience(experienceState, c.equation, trimmed || 'hint', {
+      ...options,
+      assisted: true,
+      supportedStrategies,
+    })
+    if (priorHints === 0) {
+      const guiding = explain('', c, 'next')
+      return {
+        reply: {
+          ...guiding,
+          topic: 'next',
+          text:
+            guiding.text +
+            say(
+              ' Try this first step before revealing the full answer.',
+              ' Poora jawab dekhne se pehle yeh pehla step try karo.',
+            ),
+          quiz: false,
+        },
+        advance: undefined,
+        cloud: false,
+        experience: recorded.state,
+        episode: recorded.episode,
+        decision: recorded.decision,
+        outcomeEvent: recorded.outcomeEvent,
+        rationale: say(
+          "Let's start with a small hint before showing the full steps.",
+          'Poore steps dikhane se pehle ek chhota hint lete hain.',
+        ),
+        canRevealSolution: true,
+        revealedSolution: false,
+        hintStage: 1,
+        assisted: true,
+        duplicate: recorded.duplicate,
+        visualScenes: null,
+      }
+    }
+
+    return {
+      reply: buildStrongerHintReply(c.equation, c.english),
+      advance: undefined,
+      cloud: false,
+      experience: recorded.state,
+      episode: recorded.episode,
+      decision: recorded.decision,
+      outcomeEvent: recorded.outcomeEvent,
+      rationale: say(
+        "Here is a stronger hint. You can also reveal the worked steps if you're still stuck.",
+        'Yeh thoda aur clear hint hai. Agar ab bhi atak rahe ho toh poore steps dekh sakte ho.',
+      ),
+      canRevealSolution: true,
+      revealedSolution: false,
+      hintStage: 2,
+      assisted: true,
+      duplicate: recorded.duplicate,
+      visualScenes: null,
+    }
+  }
+
+  // 3. Normal deterministic review + experience recording with truthful strategy attribution.
+  const base = review(input, c, chosen)
+  const alreadyAssisted =
+    Boolean(options.assisted) || hasEquationReveal(experienceState, c.equation)
+  // Only advertise 'balance_unbalanced' as renderable if the deterministic visual planner validates a scene.
+  const candidateUnbalancedScenes = !chosen
+    ? planUnbalancedBalance(c.equation, input, c.english)
+    : null
+  const effectiveSupportedStrategies: readonly StrategyId[] =
+    candidateUnbalancedScenes
+      ? supportedStrategies
+      : supportedStrategies.filter((s) => s !== 'balance_unbalanced')
+
+  const recorded = recordExperience(experienceState, c.equation, input, {
+    ...options,
+    assisted: alreadyAssisted,
+    supportedStrategies: effectiveSupportedStrategies,
+  })
+  const { decision, episode, outcomeEvent, state, duplicate } = recorded
+  const rationale = formatStudentRationale(decision, outcomeEvent, c.english)
+
+  // Preserve deterministic algebra authority: adapt pedagogical framing for verified misconceptions.
+  if (!chosen && isMisconceptionClass(decision.errorClass)) {
+    const adaptedText = formatStrategyPrompt(decision, c.equation, c.english)
+    const activeUnbalancedScenes =
+      decision.renderedStrategy === 'balance_unbalanced' &&
+      candidateUnbalancedScenes
+        ? candidateUnbalancedScenes
+        : null
+    // Only mark visual: true if an actually validated visual scene is rendered.
+    const renderedVisual =
+      activeUnbalancedScenes !== null ||
+      decision.renderedStrategy === 'division_grouping'
+    const topic: Topic =
+      decision.errorClass === 'sign_error' ? 'sign' : 'balance'
+    return {
+      reply: {
+        ...base.reply,
+        topic: base.reply.topic === 'clarify' ? topic : base.reply.topic,
+        text: adaptedText,
+        visual: renderedVisual,
+        quiz: false,
+      },
+      advance: undefined,
+      cloud: false,
+      experience: state,
+      episode,
+      decision,
+      outcomeEvent,
+      rationale,
+      canRevealSolution: decision.adaptedFromExperience,
+      revealedSolution: false,
+      hintStage: 0,
+      assisted: alreadyAssisted,
+      duplicate,
+      visualScenes: activeUnbalancedScenes,
+    }
+  }
+
+  // Never mark independent quiz completion if full worked solution was already revealed for this equation.
+  const safeReply = alreadyAssisted ? { ...base.reply, quiz: false } : base.reply
+
+  return {
+    ...base,
+    reply: safeReply,
+    experience: state,
+    episode,
+    decision,
+    outcomeEvent,
+    rationale,
+    canRevealSolution: base.reply.topic === 'next',
+    revealedSolution: false,
+    hintStage: base.reply.topic === 'next' ? 1 : 0,
+    assisted: alreadyAssisted,
+    duplicate,
+    visualScenes: null,
+  }
 }
