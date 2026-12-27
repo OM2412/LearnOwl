@@ -60,7 +60,7 @@ No live Vercel deployment has been verified yet. When deploying to Vercel Hobby:
   - **Fluid Compute:** Enabled (default on Hobby, needed for `maxDuration: 300`).
   - **Install / Build / Output:** Configured in `vercel.json` (`npm ci --prefix client`, `npm run build --prefix client`, `client/dist`).
 - **Environment Variables (Vercel Dashboard):**
-  - **Production & Preview:** `GEMINI_API_KEY` (encrypted secret), `GEMINI_MODEL=gemini-3.6-flash`, `GEMINI_TIMEOUT_MS=30000`, `GEMINI_VISION_TIMEOUT_MS=45000`, `COACH_RATE_LIMIT_MAX=12`, `VISION_RATE_LIMIT_MAX=5`.
+  - **Production & Preview:** `GEMINI_API_KEY` (encrypted secret), `GEMINI_MODEL=<model-enabled-on-your-key>` (must be set explicitly to a model available on your deployed API key; fallback default in `server/config.mjs` is `gemini-3.8-flash`), `GEMINI_TIMEOUT_MS=30000`, `GEMINI_VISION_TIMEOUT_MS=45000`, `COACH_RATE_LIMIT_MAX=12`, `VISION_RATE_LIMIT_MAX=5`.
   - **Production ONLY:** `APP_ORIGIN=https://<your-production-domain>` (comma-separated if multiple, no trailing slashes). Do **not** apply Production `APP_ORIGIN` to Preview deployments.
 - **Origin Handling:**
   - **Production (`VERCEL_ENV=production`):** Strictly pinned to `APP_ORIGIN` when set; rejects unrelated origins and ignores `X-Forwarded-Host` / `X-Forwarded-Proto`.
@@ -81,7 +81,7 @@ No live Render deployment has been created yet. When ready to deploy:
    - **Health check path:** `/api/ready`
 4. Configure secrets in Render Dashboard (**Environment** tab):
    - `GEMINI_API_KEY` — your Gemini API key (configured as `sync: false` in `render.yaml`; never commit it).
-   - `GEMINI_MODEL` — defaults to `gemini-3.6-flash` in `render.yaml` (override if your key uses a different model).
+   - `GEMINI_MODEL` — set explicitly to a Gemini model available on your `GEMINI_API_KEY` (`render.yaml` and `server/config.mjs` use `gemini-3.8-flash` only as a fallback default; do not assume it is enabled on every key).
    - `GEMINI_TIMEOUT_MS` — `30000` (max `60000`).
    - `GEMINI_VISION_TIMEOUT_MS` — `45000` (max `60000`).
    - `COACH_RATE_LIMIT_MAX` — `12` requests/min per IP.

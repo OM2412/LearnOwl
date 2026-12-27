@@ -13,7 +13,8 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
-        value: gemini-3.6-flash
+        # Set in Render Dashboard to a model enabled on your GEMINI_API_KEY (fallback default below)
+        value: gemini-3.8-flash
       - key: GEMINI_TIMEOUT_MS
         value: "30000"
       - key: GEMINI_VISION_TIMEOUT_MS

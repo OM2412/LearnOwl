@@ -1,6 +1,6 @@
 export const cosmicAssets = {
-  landing: "/cosmic/landing.png",
-  classroom: "/cosmic/classroom.png",
-  fog: "/cosmic/fog.png",
-  mobile: "/cosmic/mobile.png",
+  landing: "/cosmic/landing.webp",
+  classroom: "/cosmic/classroom.webp",
+  fog: "/cosmic/fog.webp",
+  mobile: "/cosmic/mobile.webp",
 } as const;

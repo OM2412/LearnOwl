@@ -9,9 +9,13 @@ const names:Record<string,Op>={
   divide:'divide',divided:'divide',bhaag:'divide',bhag:'divide','भाग':'divide',multiply:'multiply',multiplied:'multiply',guna:'multiply','गुणा':'multiply'
 }
 
-export function readClaim(raw:string) {
-  const s=raw.toLowerCase().replace(/[०-९]/g,d=>String(d.charCodeAt(0)-2406))
+function normalizeClaimText(raw:string) {
+  return raw.toLowerCase().replace(/[०-९]/g,d=>String(d.charCodeAt(0)-2406))
     .replace(/[−–]/g,'-').replace(/[.।!?]+$/,'').trim().split(/\s+/).map(w=>Object.hasOwn(words,w)?words[w]:w).join(' ')
+}
+
+export function readClaim(raw:string) {
+  const s=normalizeClaimText(raw)
   const a=/^(?:(?:i|we) )?(add|added|subtract|subtracted|removed) (.+?) (?:on|from|to) (?:both sides|each side)$/.exec(s)
   const b=/^(?:(?:i|we) )?(divide|divided|multiply|multiplied) (?:both sides|each side) by (.+)$/.exec(s)
   const c=/^(?:maine |मैंने )?(?:dono|both) (?:side|sides|taraf|तरफ|ओर) (?:se |ko |par |से |को )?(.+?) (?:se |से )?(ghataya|joda|minus|plus|divide|multiply|bhaag|bhag|guna|घटाया|जोड़ा|भाग|गुणा)(?: kiya| diya| दिया| किया)?$/.exec(s)
@@ -19,6 +23,23 @@ export function readClaim(raw:string) {
   const amount=a?.[2]??b?.[2]??c?.[1]
   if (!op || !amount || !/^[0-9x+*/(). -]{1,80}$/.test(amount))return null
   return {op:names[op],amount}
+}
+
+export type OneSidedClaim = { side: 'left' | 'right' | 'one'; op: Op; amount: string }
+
+export function readOneSidedClaim(raw:string): OneSidedClaim | null {
+  const s=normalizeClaimText(raw)
+  const a=/^(?:(?:i|we) )?(add|added|subtract|subtracted|removed|minus|plus) (.+?) (?:on|from|to) (?:only )?(?:the )?(left|right|one) side$/.exec(s)
+  const b=/^(?:(?:i|we) )?(divide|divided|multiply|multiplied) (?:only )?(?:the )?(left|right|one) side by (.+)$/.exec(s)
+  const c=/^(?:maine |मैंने )?(?:sirf |bas |सिर्फ |केवल )?(left|right|1|ek|एक|बाएं|दाएं) (?:side|taraf|तरफ|ओर) (?:se |ko |par |pe |से |को )?(.+?) (?:se |से )?(ghataya|joda|minus|plus|divide|multiply|bhaag|bhag|guna|घटाया|जोड़ा|भाग|गुणा)(?: kiya| diya| दिया| किया)?$/.exec(s)
+  const op=a?.[1]??b?.[1]??c?.[3]
+  const rawSide=a?.[3]??b?.[2]??c?.[1]
+  const amount=a?.[2]??b?.[3]??c?.[2]
+  if (!op || !rawSide || !amount || !/^[0-9x+*/(). -]{1,80}$/.test(amount))return null
+  const side: OneSidedClaim['side'] =
+    rawSide==='left'||rawSide==='बाएं' ? 'left' :
+    rawSide==='right'||rawSide==='दाएं' ? 'right' : 'one'
+  return { side, op: names[op], amount }
 }
 export function auditClaim(question:string,p:Pair,en:boolean) {
   const say=(a:string,b:string)=>en?a:b

@@ -555,6 +555,35 @@ describe('coach: D. failure handling, rate limiting, and origin checks', () => {
     )
   })
 
+  it('validates GEMINI_MODEL default, explicit configuration, override, and invalid fallbacks', () => {
+    assert.equal(DEFAULTS.geminiModel, 'gemini-3.8-flash')
+    assert.equal(loadGeminiConfig({}).model, DEFAULTS.geminiModel)
+
+    assert.equal(
+      loadGeminiConfig({ GEMINI_MODEL: 'gemini-2.5-flash' }).model,
+      'gemini-2.5-flash',
+    )
+    assert.equal(
+      loadGeminiConfig({ GEMINI_MODEL: '  gemini-3.6-flash  ' }).model,
+      'gemini-3.6-flash',
+    )
+    assert.equal(
+      loadGeminiConfig(
+        { GEMINI_MODEL: 'gemini-2.5-flash' },
+        { model: 'gemini-override-model' },
+      ).model,
+      'gemini-override-model',
+    )
+
+    for (const bad of ['', '   ', 'bad model', '../secret', 'a', 'model/v1']) {
+      assert.equal(
+        loadGeminiConfig({ GEMINI_MODEL: bad }).model,
+        DEFAULTS.geminiModel,
+        `expected default fallback for GEMINI_MODEL="${bad}"`,
+      )
+    }
+  })
+
   it('validates GEMINI_TIMEOUT_MS default, valid, invalid, negative, and over-limit values', () => {
     assert.equal(DEFAULTS.geminiTimeoutMs, 30_000)
     assert.equal(loadGeminiConfig({}).timeoutMs, 30_000)

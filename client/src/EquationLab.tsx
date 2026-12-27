@@ -1,6 +1,8 @@
 import OwlTutor from "./OwlTutor";
 import { useState } from 'react'
 import { apply, check, finished, generate, hint, parse, proof, show, solution, type Op, type Pair } from './algebra'
+import type { TransferRecord } from './owl-assessment'
+import type { ExperienceState } from './owl-experience'
 import './equation-lab.css'
 
 type Entry = { text: string; pair: Pair; op?: Op; amount?: string }
@@ -22,7 +24,14 @@ const tips = {
   ok:['Both sides match. Continue from the new equation.', 'Dono sides sahi hain. Ab nayi equation se aage badho.']
 }
 type Tip = keyof typeof tips
-export default function EquationLab({english}:{english:boolean}) {
+type Props = {
+  english: boolean
+  experience?: ExperienceState
+  onExperienceChange?: (next: ExperienceState) => void
+  transfers?: readonly TransferRecord[]
+  onTransfersChange?: (next: readonly TransferRecord[]) => void
+}
+export default function EquationLab({english, experience, onExperienceChange, transfers, onTransfersChange}: Props) {
   const ix=english?0:1
   const say=(a:string,b:string)=>english?a:b
   const [question,setQuestion]=useState(start)
@@ -69,7 +78,7 @@ export default function EquationLab({english}:{english:boolean}) {
       <button type="button" onClick={()=>{load(generate(n));setN(n+1)}}>{say('New question','Naya sawaal')}</button>
     </form>
     {dirty && <p role="status">{tip==='invalid'?tips.invalid[ix]:say('Press Start to use this equation.','Nayi equation ke liye Start dabao.')}</p>}
-    {!dirty && <OwlTutor key={current.text + history.length} english={english} equation={current.text} feedback={tip && tip !== "ok" ? tips[tip][ix] : undefined} />}
+    {!dirty && <OwlTutor english={english} equation={current.text} feedback={tip && tip !== "ok" ? tips[tip][ix] : undefined} experience={experience} onExperienceChange={onExperienceChange} transfers={transfers} onTransfersChange={onTransfersChange} />}
       {!dirty && <div className="owl-columns">
       <div className="owl-panel">
         <strong>{say('Your working','Tumhare steps')}</strong>

@@ -40,3 +40,10 @@
 @media(prefers-reduced-motion:no-preference){.op-eye{transform-origin:0 38px;animation:op-blink 5s ease-in-out infinite}@keyframes op-blink{0%,90%,96%,100%{transform:scaleY(1)}93%{transform:scaleY(.08)}}}
 .owl-lab *{box-sizing:border-box}
 .owl-lab label,.ot-voice small{min-width:0;max-width:100%}
+.ot-transfer,.ot-summary{background:#080f26a6;padding:1.1rem;border-radius:16px;margin:1rem 0;border:1px solid #4e5b8d88}
+.ot-transfer-card{margin-top:.8rem;padding-top:.8rem;border-top:1px solid #4e5b8d55}
+.ot-badge{display:inline-block;margin:.4rem 0;padding:3px 10px;border-radius:999px;background:#16284f;color:#9bf4ff;border:1px solid #4d75b8}
+.ot-summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:.85rem;margin:.9rem 0}
+.ot-summary-card{background:#0e1736;padding:.9rem;border-radius:14px;border:1px solid #47548588}
+.ot-summary-card h3{margin:0 0 .45rem;font-size:1rem;color:#b8f3ff}
+.ot-summary-card p{margin:.3rem 0;font-size:.94rem}
