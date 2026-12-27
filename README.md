@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/OM2412/LearnOwl/deploy/vercel-functions/client/public/learnowl-logo.webp" width="96" height="96" alt="LearnOwl cosmic owl emblem">
+  <img src="https://raw.githubusercontent.com/OM2412/LearnOwl/main/client/public/learnowl-logo.webp" width="96" height="96" alt="LearnOwl cosmic owl emblem">
 </p>
 
 <h1 align="center">LearnOwl</h1>
@@ -15,7 +15,7 @@
   <a href="https://www.typescriptlang.org/"><img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-6.x-3178C6?logo=typescript&logoColor=white"></a>
   <a href="https://vite.dev/"><img alt="Vite 8" src="https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white"></a>
   <a href="https://nodejs.org/"><img alt="Node.js 24" src="https://img.shields.io/badge/Node.js-24.x-339933?logo=node.js&logoColor=white"></a>
-  <a href="https://github.com/OM2412/LearnOwl/tree/deploy/vercel-functions"><img alt="Verified Tests: 240 Passing" src="https://img.shields.io/badge/Tests-240%20Passing%20(179%20FE%20%7C%2061%20BE)-0EA5E9"></a>
+  <a href="https://github.com/OM2412/LearnOwl/tree/main"><img alt="Verified Tests: 240 Passing" src="https://img.shields.io/badge/Tests-240%20Passing%20(179%20FE%20%7C%2061%20BE)-0EA5E9"></a>
   <a href="https://ai.google.dev/"><img alt="Optional Gemini API" src="https://img.shields.io/badge/Gemini%20API-Optional%20Opt--In-8B5CF6?logo=googlegemini&logoColor=white"></a>
 </p>
 
@@ -28,7 +28,7 @@
 
 ## Product Demo & Walkthrough
 
-> **Demo Media & Live Preview Status:** A full 2–3 minute product walkthrough video is currently in local pre-production and will be linked here once publicly hosted. The live Vercel Preview deployment (`deploy/vercel-functions`) is protected by **Vercel SSO Authentication** and is therefore not listed as a publicly accessible demo URL.
+> **Demo Media & Live Deployment Status:** The LearnOwl PS07 demonstration video has been produced and is currently retained in the local project export; it has not yet been publicly hosted. The production URL is [learn-owl.vercel.app](https://learn-owl.vercel.app). Its anonymous access and deployed commit must be verified after the `main` integration before it is used for judging. Preview deployments may require Vercel SSO.
 
 LearnOwl runs **100% locally with zero API keys required** — see [Local Setup & Verification](#local-setup--verification) to launch the complete bilingual tutor, adaptive balance visualizations, Notebook checker, and Transfer Check in under a minute.
 
@@ -45,14 +45,14 @@ LearnOwl runs **100% locally with zero API keys required** — see [Local Setup 
 
 | Resource | Link |
 | --- | --- |
-| **Primary Implementation Branch (PS07)** | [`deploy/vercel-functions`](https://github.com/OM2412/LearnOwl/tree/deploy/vercel-functions) — merged PS07 codebase (`PR #2`) |
+| **Default Implementation Branch (PS07)** | [`main`](https://github.com/OM2412/LearnOwl/tree/main) — complete PS07 implementation, including the experience-learning core and Vercel entrypoint |
 | **Merged PS07 Pull Request** | [Pull Request #2](https://github.com/OM2412/LearnOwl/pull/2) — experience-learning core, transfer assessment, benchmark, Notebook handoff & WebP optimization |
 | **Architecture & Design Notes** | [`docs/architecture.md`](docs/architecture.md) · [`docs/learning-flow.md`](docs/learning-flow.md) · [`docs/project-scope.md`](docs/project-scope.md) |
 | **Backend & Deployment Guide** | [`server/README.md`](server/README.md) — zero-dependency Node HTTP server, security model, Vercel & Render setup |
 | **Environment Template** | [`.env.example`](.env.example) — optional server-side variables (placeholders only) |
 | **Repository** | [github.com/OM2412/LearnOwl](https://github.com/OM2412/LearnOwl) |
 
-> **Branch Note:** `main` publishes this root `README.md` for repository homepage visibility; the complete merged PS07 implementation, Vercel function entrypoint (`api/index.mjs`), and optimized WebP assets are maintained on [`deploy/vercel-functions`](https://github.com/OM2412/LearnOwl/tree/deploy/vercel-functions).
+> **Branch Note:** `main` is the authoritative judge-facing branch and contains the complete merged PS07 implementation, Vercel function entrypoint (`api/index.mjs`), optimized WebP assets, tests, and project documentation. The `deploy/vercel-functions` branch is retained as the integration source/history.
 
 ---
 
@@ -74,10 +74,10 @@ To keep mathematical feedback trustworthy, LearnOwl strictly separates **determi
 ## Core Product Experience
 
 ### Bilingual Guided Tutor & Custom Equation Lab
-Students can practice inside **Guided lesson** (`2x + 3 = 11`) or enter any supported Class 8 linear equation in one variable (`x`) inside **My equation** ([`EquationLab.tsx`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/EquationLab.tsx)). Powered by exact `BigInt` rational arithmetic ([`algebra.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/algebra.ts)), the tutor accepts integers, decimals, fractions, brackets, negative values, Devanagari digits (`०-९`), and Unicode math symbols across both **English** and **Hindi/Hinglish**, with progressive hint gating that prevents premature answer leaks.
+Students can practice inside **Guided lesson** (`2x + 3 = 11`) or enter any supported Class 8 linear equation in one variable (`x`) inside **My equation** ([`EquationLab.tsx`](https://github.com/OM2412/LearnOwl/blob/main/client/src/EquationLab.tsx)). Powered by exact `BigInt` rational arithmetic ([`algebra.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/src/algebra.ts)), the tutor accepts integers, decimals, fractions, brackets, negative values, Devanagari digits (`०-९`), and Unicode math symbols across both **English** and **Hindi/Hinglish**, with progressive hint gating that prevents premature answer leaks.
 
 ### Adaptive 4-Scene Balance Check Visualization
-When a text explanation (`guide_question`) does not resolve a repeated one-sided mistake, LearnOwl records the ineffective strategy and escalates to a 4-scene visual sequence ([`visual-plan.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/visual-plan.ts), [`VisualBoard.tsx`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/VisualBoard.tsx)):
+When a text explanation (`guide_question`) does not resolve a repeated one-sided mistake, LearnOwl records the ineffective strategy and escalates to a 4-scene visual sequence ([`visual-plan.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/src/visual-plan.ts), [`VisualBoard.tsx`](https://github.com/OM2412/LearnOwl/blob/main/client/src/VisualBoard.tsx)):
 1. **Original balance** (`2x + 3 = 11` — level pans).
 2. **One-sided step** (`2x ≠ 11` — left side changed alone).
 3. **Tilted mismatch cue** (`Unbalanced · Not equal` — highlights the unchanged opposite side).
@@ -86,13 +86,13 @@ When a text explanation (`guide_question`) does not resolve a repeated one-sided
 If an equation form (such as a fraction equation) cannot render the unbalanced visual, LearnOwl falls back truthfully to `balance_analogy` and attributes outcomes to the strategy actually rendered.
 
 ### Notebook Verification & Clean Tutor Handoff
-In **Notebook** mode ([`Notebook.tsx`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/Notebook.tsx), [`notebook-core.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/notebook-core.ts)), students enter working steps, explicitly confirm their lines, and run deterministic cascade-stop checking. Any line can be handed off directly into the experience-aware Tutor via `reviewNotebookDoubt()` — preserving starting-line guidance and valid syntactic simplifications (e.g., `3(x + 2) = x + 14` → `3x + 6 = x + 14`) without creating false misconceptions or fake independent credit. Client-side image cropping and an unchecked explicit consent gate guard optional `/api/read-image` OCR requests.
+In **Notebook** mode ([`Notebook.tsx`](https://github.com/OM2412/LearnOwl/blob/main/client/src/Notebook.tsx), [`notebook-core.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/src/notebook-core.ts)), students enter working steps, explicitly confirm their lines, and run deterministic cascade-stop checking. Any line can be handed off directly into the experience-aware Tutor via `reviewNotebookDoubt()` — preserving starting-line guidance and valid syntactic simplifications (e.g., `3(x + 2) = x + 14` → `3x + 6 = x + 14`) without creating false misconceptions or fake independent credit. Client-side image cropping and an unchecked explicit consent gate guard optional `/api/read-image` OCR requests.
 
 ### Independent Transfer Check & Evidence-Based Session Summary
-Under **Practice** and **Summary** ([`owl-assessment.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/owl-assessment.ts), [`owl-transfer.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/owl-transfer.ts)), LearnOwl generates genuinely unseen equations testing the same skill, locks hints until the student's first attempt, and separates six transfer outcomes (`independent_first_attempt`, `independent_multi_attempt`, `assisted_success`, `revealed_solution`, `incorrect_final`, `incomplete_abandoned`) from assisted practice counters, alongside local **Quick check** quizzes ([`owl-quiz.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/owl-quiz.ts)) and **Worksheet** guided practice cards.
+Under **Practice** and **Summary** ([`owl-assessment.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/src/owl-assessment.ts), [`owl-transfer.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/src/owl-transfer.ts)), LearnOwl generates genuinely unseen equations testing the same skill, locks hints until the student's first attempt, and separates six transfer outcomes (`independent_first_attempt`, `independent_multi_attempt`, `assisted_success`, `revealed_solution`, `incorrect_final`, `incomplete_abandoned`) from assisted practice counters, alongside local **Quick check** quizzes ([`owl-quiz.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/src/owl-quiz.ts)) and **Worksheet** guided practice cards.
 
 ### Browser Voice & Optional Opt-In Gemini Assistance
-LearnOwl supports browser-native `SpeechSynthesis` and `SpeechRecognition` (`en-IN` / `hi-IN`) with editable transcripts and live captions ([`OwlVoice.tsx`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/OwlVoice.tsx)). When `GEMINI_API_KEY` is configured server-side, students can optionally trigger **Ask Gemini Coach** (`POST /api/coach`, sending only `{ text, previous }` for strict `{ topic, style }` classification) or consent-gated **Read image** (`POST /api/read-image`).
+LearnOwl supports browser-native `SpeechSynthesis` and `SpeechRecognition` (`en-IN` / `hi-IN`) with editable transcripts and live captions ([`OwlVoice.tsx`](https://github.com/OM2412/LearnOwl/blob/main/client/src/OwlVoice.tsx)). When `GEMINI_API_KEY` is configured server-side, students can optionally trigger **Ask Gemini Coach** (`POST /api/coach`, sending only `{ text, previous }` for strict `{ topic, style }` classification) or consent-gated **Read image** (`POST /api/read-image`).
 
 ---
 
@@ -119,18 +119,18 @@ flowchart LR
 
 ## PS07 Implementation & Verification Evidence Matrix
 
-| PS07 Capability / Check | Repository Evidence (`deploy/vercel-functions`) | Verification Proof | Status |
+| PS07 Capability / Check | Repository Evidence (`main`) | Verification Proof | Status |
 | --- | --- | --- | --- |
-| **Exact Deterministic Linear Algebra** | [`client/src/algebra.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/algebra.ts), [`client/tests/algebra.test.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/tests/algebra.test.ts) | Exact `BigInt` rational engine covering integers, decimals, fractions, brackets, Devanagari digits, identities, and contradictions. | **VERIFIED** |
-| **Session Experience Core & Adaptation** | [`client/src/owl-experience.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/owl-experience.ts), [`client/src/owl-core.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/owl-core.ts), [`client/tests/owl-experience.test.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/tests/owl-experience.test.ts) | Immutable episodes (`attemptId` deduplication), pattern-based retrieval, cross-error isolation, and `strategyShown` outcome attribution. | **VERIFIED** |
-| **Adaptive 4-Scene Balance Visualization** | [`client/src/visual-plan.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/visual-plan.ts), [`client/src/VisualBoard.tsx`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/VisualBoard.tsx), [`client/tests/visual-plan.test.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/tests/visual-plan.test.ts) | Escalation on repeated `2x = 11` → `Balance check` (`2x ≠ 11` → `2x = 8`, no `x = 4` leak) verified in unit tests and live Vercel Preview browser QA. | **VERIFIED** |
-| **Notebook Verification & Experience Handoff** | [`client/src/Notebook.tsx`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/Notebook.tsx), [`client/src/owl-core.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/owl-core.ts), [`client/tests/owl-tutor-integration.test.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/tests/owl-tutor-integration.test.ts) | Manual confirmation gate, cascade-stop checking, Line 1 guard, and valid `simplify` handoff verified in tests and live Preview. Post-upload crop/consent live browser injection timed out on local script prompt. | **VERIFIED** *(post-upload crop live check partial)* |
-| **Independent Transfer Check & Summary** | [`client/src/owl-assessment.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/owl-assessment.ts), [`client/src/owl-transfer.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/owl-transfer.ts), [`client/tests/owl-assessment.test.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/tests/owl-assessment.test.ts) | Unseen equation generation, first-try hint lock, and strict separation of 6 transfer outcomes from assisted steps verified in automated tests. | **VERIFIED** |
-| **Automated Test Suite, Lint & Build** | [`client/tests/`](https://github.com/OM2412/LearnOwl/tree/deploy/vercel-functions/client/tests), [`server/tests/`](https://github.com/OM2412/LearnOwl/tree/deploy/vercel-functions/server/tests) | Fresh run on `deploy/vercel-functions` (`a3cd366`): **61/61 backend tests**, **179/179 frontend tests**, ESLint `0` errors, `tsc -b client` pass, `vite build` pass. | **VERIFIED** |
-| **Offline Synthetic Benchmark** | [`client/src/ps07-benchmark.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/src/ps07-benchmark.ts), [`client/tests/ps07-benchmark.test.ts`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/tests/ps07-benchmark.test.ts) | Compares stateless `review()` vs. experience-enabled pipeline across 11 scenario groups (IDs `S1`–`S12`, `S2/S7` grouped) and 6 transfer sessions (metrics below). | **MECHANISM VALIDATION ONLY** |
-| **Vercel Preview API, Routing & Security** | [`api/index.mjs`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/api/index.mjs), [`vercel.json`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/vercel.json), [`server/security.mjs`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/server/security.mjs) | Live Preview (`b6bc01b`, `bom1`, `READY`): `/api/ready` (`200`), unknown `/api/*` (`404 JSON`), missing assets (`404 text/plain`), origin enforcement (`200`/`204` same-origin, `403` untrusted), mobile `390×844` visual layout, `0` app console errors. Protected by Vercel SSO. | **VERIFIED** *(SSO-protected)* |
-| **Live Gemini Coach & Handwritten OCR** | [`server/providers/gemini.mjs`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/server/providers/gemini.mjs), [`server/providers/gemini-vision.mjs`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/server/providers/gemini-vision.mjs) | Thoroughly verified with mocked provider & security tests; live upstream Gemini Coach calls and real student handwriting OCR accuracy have **not** been fully verified on Preview (`GEMINI_MODEL` unset on Preview, fallback `gemini-3.8-flash`). | **UNTESTED LIVE** |
-| **Future Endpoints (`/api/plan`, `/api/exercise`, `/api/voice`)** | [`server/app.mjs`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/server/app.mjs) | Intentionally report `false` in `GET /api/ready` and return `404 JSON`. | **NOT IMPLEMENTED** |
+| **Exact Deterministic Linear Algebra** | [`client/src/algebra.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/src/algebra.ts), [`client/tests/algebra.test.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/tests/algebra.test.ts) | Exact `BigInt` rational engine covering integers, decimals, fractions, brackets, Devanagari digits, identities, and contradictions. | **VERIFIED** |
+| **Session Experience Core & Adaptation** | [`client/src/owl-experience.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/src/owl-experience.ts), [`client/src/owl-core.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/src/owl-core.ts), [`client/tests/owl-experience.test.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/tests/owl-experience.test.ts) | Immutable episodes (`attemptId` deduplication), pattern-based retrieval, cross-error isolation, and `strategyShown` outcome attribution. | **VERIFIED** |
+| **Adaptive 4-Scene Balance Visualization** | [`client/src/visual-plan.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/src/visual-plan.ts), [`client/src/VisualBoard.tsx`](https://github.com/OM2412/LearnOwl/blob/main/client/src/VisualBoard.tsx), [`client/tests/visual-plan.test.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/tests/visual-plan.test.ts) | Escalation on repeated `2x = 11` → `Balance check` (`2x ≠ 11` → `2x = 8`, no `x = 4` leak) verified in unit tests and live Vercel Preview browser QA. | **VERIFIED** |
+| **Notebook Verification & Experience Handoff** | [`client/src/Notebook.tsx`](https://github.com/OM2412/LearnOwl/blob/main/client/src/Notebook.tsx), [`client/src/owl-core.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/src/owl-core.ts), [`client/tests/owl-tutor-integration.test.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/tests/owl-tutor-integration.test.ts) | Manual confirmation gate, cascade-stop checking, Line 1 guard, and valid `simplify` handoff verified in tests and live Preview. Post-upload crop/consent live browser injection timed out on local script prompt. | **VERIFIED** *(post-upload crop live check partial)* |
+| **Independent Transfer Check & Summary** | [`client/src/owl-assessment.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/src/owl-assessment.ts), [`client/src/owl-transfer.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/src/owl-transfer.ts), [`client/tests/owl-assessment.test.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/tests/owl-assessment.test.ts) | Unseen equation generation, first-try hint lock, and strict separation of 6 transfer outcomes from assisted steps verified in automated tests. | **VERIFIED** |
+| **Automated Test Suite, Lint & Build** | [`client/tests/`](https://github.com/OM2412/LearnOwl/tree/main/client/tests), [`server/tests/`](https://github.com/OM2412/LearnOwl/tree/main/server/tests) | Fresh run on `main` (`a3cd366`): **61/61 backend tests**, **179/179 frontend tests**, ESLint `0` errors, `tsc -b client` pass, `vite build` pass. | **VERIFIED** |
+| **Offline Synthetic Benchmark** | [`client/src/ps07-benchmark.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/src/ps07-benchmark.ts), [`client/tests/ps07-benchmark.test.ts`](https://github.com/OM2412/LearnOwl/blob/main/client/tests/ps07-benchmark.test.ts) | Compares stateless `review()` vs. experience-enabled pipeline across 11 scenario groups (IDs `S1`–`S12`, `S2/S7` grouped) and 6 transfer sessions (metrics below). | **MECHANISM VALIDATION ONLY** |
+| **Vercel Preview API, Routing & Security** | [`api/index.mjs`](https://github.com/OM2412/LearnOwl/blob/main/api/index.mjs), [`vercel.json`](https://github.com/OM2412/LearnOwl/blob/main/vercel.json), [`server/security.mjs`](https://github.com/OM2412/LearnOwl/blob/main/server/security.mjs) | Live Preview (`b6bc01b`, `bom1`, `READY`): `/api/ready` (`200`), unknown `/api/*` (`404 JSON`), missing assets (`404 text/plain`), origin enforcement (`200`/`204` same-origin, `403` untrusted), mobile `390×844` visual layout, `0` app console errors. Protected by Vercel SSO. | **VERIFIED** *(SSO-protected)* |
+| **Live Gemini Coach & Handwritten OCR** | [`server/providers/gemini.mjs`](https://github.com/OM2412/LearnOwl/blob/main/server/providers/gemini.mjs), [`server/providers/gemini-vision.mjs`](https://github.com/OM2412/LearnOwl/blob/main/server/providers/gemini-vision.mjs) | Thoroughly verified with mocked provider & security tests; live upstream Gemini Coach calls and real student handwriting OCR accuracy have **not** been fully verified on Preview (`GEMINI_MODEL` unset on Preview, fallback `gemini-3.8-flash`). | **UNTESTED LIVE** |
+| **Future Endpoints (`/api/plan`, `/api/exercise`, `/api/voice`)** | [`server/app.mjs`](https://github.com/OM2412/LearnOwl/blob/main/server/app.mjs) | Intentionally report `false` in `GET /api/ready` and return `404 JSON`. | **NOT IMPLEMENTED** |
 
 <details>
 <summary><strong>Deterministic Synthetic Benchmark Metrics (Mechanism Validation — Click to Expand)</strong></summary>
@@ -177,8 +177,8 @@ flowchart LR
 | --- | --- | --- |
 | **Frontend** | React 19, TypeScript, Vite 8 (`client/`) | Bilingual classroom UI, deterministic algebra/experience/assessment engines, visual balance board, notebook review, browser voice, and 179 Node tests. |
 | **Backend** | Native Node.js HTTP — zero external npm dependencies (`server/`) | `GET /api/ready`, `POST /api/coach`, `POST /api/read-image`, static serving for local prod preview, security utilities, and 61 Node tests. |
-| **Serverless Entry** | Shared Vercel Function ([`api/index.mjs`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/api/index.mjs), [`vercel.json`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/vercel.json)) | Routes all `/api/*` requests through `server/app.mjs` with `serveStatic: false` (`bom1`, `maxDuration: 300`); [`render.yaml`](render.yaml) also included. |
-| **Testing** | Node.js built-in `node:test` + `node:assert/strict` | Zero test-framework dependencies; custom ESM `.ts` resolver ([`client/tests/ts-resolve.mjs`](https://github.com/OM2412/LearnOwl/blob/deploy/vercel-functions/client/tests/ts-resolve.mjs)). |
+| **Serverless Entry** | Shared Vercel Function ([`api/index.mjs`](https://github.com/OM2412/LearnOwl/blob/main/api/index.mjs), [`vercel.json`](https://github.com/OM2412/LearnOwl/blob/main/vercel.json)) | Routes all `/api/*` requests through `server/app.mjs` with `serveStatic: false` (`bom1`, `maxDuration: 300`); [`render.yaml`](render.yaml) also included. |
+| **Testing** | Node.js built-in `node:test` + `node:assert/strict` | Zero test-framework dependencies; custom ESM `.ts` resolver ([`client/tests/ts-resolve.mjs`](https://github.com/OM2412/LearnOwl/blob/main/client/tests/ts-resolve.mjs)). |
 | **Documentation** | [`docs/`](docs/) · [`research/`](research/) · [`server/README.md`](server/README.md) | Product scope, learning flow, architecture notes, backend setup, and references. |
 
 ---
@@ -189,9 +189,9 @@ flowchart LR
 
 - **Node.js `24.14.0`** (or `24.x`, pinned for local development in [`.node-version`](.node-version))
 - **npm** (tested with npm `11.9.0`)
-- Switch to `deploy/vercel-functions` to run the full merged PS07 implementation:
+- Run the complete PS07 implementation from `main`:
   ```powershell
-  git checkout deploy/vercel-functions
+  git checkout main
   ```
 
 ### Install & Run Locally
@@ -220,7 +220,7 @@ npm ci --prefix client
 
 ### Verification Commands (Tests, Lint, TypeScript, Build & Benchmark)
 
-Run from the repository root on `deploy/vercel-functions` (PowerShell):
+Run from the repository root on `main` (PowerShell):
 
 ```powershell
 # Backend unit & integration tests (61 tests)

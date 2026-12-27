@@ -4,6 +4,8 @@ import StudentProfile from "./StudentProfile";
 import {preferredLanguage} from "./student-profile";
 import OwlTutor from "./OwlTutor";
 import EquationLab from "./EquationLab";
+import type { TransferRecord } from "./owl-assessment";
+import { createExperienceState, type ExperienceState } from "./owl-experience";
 import { remember, review, type Session } from "./owl-memory";
 import { useEffect, useSyncExternalStore } from "react";
 import type { CSSProperties } from "react";
@@ -242,6 +244,8 @@ export default function App() {
   const [view, setView] = useState<View>("start");
   const [error, setError] = useState("");
   const [resetKey, setResetKey] = useState(0);
+  const [experience, setExperience] = useState<ExperienceState>(createExperienceState);
+  const [transfers, setTransfers] = useState<readonly TransferRecord[]>([]);
 
   const [ownEquation, setOwnEquation] = useState(false);
   const isEnglish = language === "english";
@@ -272,6 +276,8 @@ export default function App() {
     setHintCount(0);
     setView("start");
     setError("");
+    setExperience(createExperienceState());
+    setTransfers([]);
     setResetKey((k) => k + 1);
   }
 
@@ -302,7 +308,7 @@ style={{
           aria-label="LearnOwl home"
         >
           <img
-  src="/learnowl-logo.png"
+  src="/learnowl-logo.webp"
   alt=""
   width={48}
   height={48}
@@ -373,7 +379,7 @@ style={{
 
     <p
     >
-      Interface prototype / AI and voice integration in progress
+      Class 8 linear equations · local maths verification · browser voice &amp; captions · optional Gemini help
     </p>
   </div>
 
@@ -384,7 +390,7 @@ style={{
       {isClassroom && (
 <main id="lesson" className="workspace">
 <nav className="owl-modes" aria-label="Practice mode"><button aria-pressed={!ownEquation} onClick={()=>setOwnEquation(false)}>Guided lesson</button><button aria-pressed={ownEquation} onClick={()=>setOwnEquation(true)}>My equation</button></nav>
-{ownEquation ? <EquationLab english={isEnglish}/> : <>
+{ownEquation ? <EquationLab english={isEnglish} experience={experience} onExperienceChange={setExperience} transfers={transfers} onTransfersChange={setTransfers}/> : <>
         <section className="intro">
           <div>
             <p className="eyebrow">
@@ -405,13 +411,13 @@ style={{
         </section>
 
         <div className="prototype-notice" role="note">
-          <strong>Interface preview</strong>
+          <strong>Guided workspace</strong>
           <span>
-            Step checking, visual hints, and practice feedback are available.
+            Deterministic step checking, adaptive visual hints, unseen transfer checks, and session summaries run locally in this session.
           </span>
         </div>
 
-        <OwlTutor key={String(resetKey)  + (checked?.memory.stage ?? "start")} english={isEnglish} equation={checked?.memory.stage === "done" ? "x = 4" : checked?.memory.stage === "divide" ? "2x = 8" : "2x + 3 = 11"} feedback={checked?.message} />
+        <OwlTutor key={resetKey} english={isEnglish} equation={checked?.memory.stage === "done" ? "x = 4" : checked?.memory.stage === "divide" ? "2x = 8" : "2x + 3 = 11"} feedback={checked?.message} experience={experience} onExperienceChange={setExperience} transfers={transfers} onTransfersChange={setTransfers} />
       <div className="lesson-grid">
           <section
             className="board-card"
@@ -478,7 +484,7 @@ style={{
               <div
                 className="owl-face"
                 role="img"
-                aria-label="Temporary owl illustration"
+                aria-label="LearnOwl mascot illustration"
               >
                 <span className="owl-eye" />
                 <span className="owl-eye" />
@@ -495,7 +501,7 @@ style={{
             </h2>
 
             <p className="avatar-note">
-              Temporary mascot · personal avatar comes later
+              Guided practice companion · animated tutor Om is active above
             </p>
 
             <div className="tutor-message" aria-live="polite">
@@ -533,7 +539,7 @@ style={{
             )}
 
             <p className="voice-note">
-              Voice audition pending · captions available
+              Browser voice &amp; captions available in the tutor board above
             </p>
           </aside>
 
@@ -648,7 +654,7 @@ style={{
               <li>Try a mathematical step.</li>
               <li>Explore a visual hint if needed.</li>
               <li>
-                Later: try a fresh question independently.
+                Try a fresh unseen equation independently in the Practice tab.
               </li>
             </ul>
 
@@ -658,7 +664,7 @@ style={{
 
         <footer className="workspace-footer">
           <span>LearnOwl · Ask. Explore. Understand.</span>
-          <span>Local preview · session resets on refresh</span>
+          <span>Session-only learning memory · resets on refresh or Reset lesson</span>
         </footer>
       </>}
 </main>

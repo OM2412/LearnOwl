@@ -12,6 +12,8 @@ export const DEFAULTS = Object.freeze({
   visionRateLimitWindowMs: 60_000,
   visionRateLimitMax: 5,
   maxJsonBytes: 16 * 1024,
+  // Fallback model ID when GEMINI_MODEL is unset/invalid; deployments should set
+  // GEMINI_MODEL explicitly to a model enabled on their configured GEMINI_API_KEY.
   geminiModel: 'gemini-3.8-flash',
   geminiTimeoutMs: 30_000,
   maxGeminiTimeoutMs: 60_000,
@@ -129,6 +131,7 @@ export function loadConfig(env = process.env, overrides = {}) {
     DEFAULTS.visionRateLimitMax,
   )
   const trustProxy = Boolean(overrides.trustProxy ?? false)
+  const trustVercelIp = Boolean(overrides.trustVercelIp ?? false)
 
   // Expose configuration booleans only; never retain raw API keys or model names in config.
   const capabilities = Object.freeze({
@@ -151,6 +154,7 @@ export function loadConfig(env = process.env, overrides = {}) {
     visionRateLimitWindowMs,
     visionRateLimitMax,
     trustProxy,
+    trustVercelIp,
     capabilities,
   })
 }
