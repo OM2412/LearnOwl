@@ -169,7 +169,7 @@ All provider credentials remain strictly server-side (never exposed via `VITE_*`
 | `API_PORT` | No | `4317` | Local dev backend port (also read by Vite `/api` proxy). |
 | `APP_ORIGIN` | Recommended in prod | `http://localhost:5173`, `http://127.0.0.1:5173` (dev) | Comma-separated exact allowed origins (no trailing slashes) for CORS/origin enforcement. |
 | `GEMINI_API_KEY` | Optional | *(unset)* | Enables `POST /api/coach` and `POST /api/read-image` (`coach: true, vision: true` in `/api/ready`). |
-| `GEMINI_MODEL` | Optional | `gemini-3.8-flash` (`gemini-3.6-flash` in `render.yaml`) | Gemini model ID for structured intent classification and OCR. |
+| `GEMINI_MODEL` | Recommended when `GEMINI_API_KEY` is set | `gemini-3.8-flash` *(fallback only)* | Set explicitly to a Gemini model ID available on your deployed `GEMINI_API_KEY` for structured intent classification and OCR. |
 | `GEMINI_TIMEOUT_MS` | Optional | `30000` (max `60000`) | Upstream timeout (ms) for `/api/coach`. |
 | `GEMINI_VISION_TIMEOUT_MS` | Optional | `45000` (max `60000`) | Upstream timeout (ms) for `/api/read-image`. |
 | `COACH_RATE_LIMIT_MAX` | Optional | `12` | Per-IP requests/min limit for `/api/coach`. |

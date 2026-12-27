@@ -1,9 +1,10 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { coach, review, reviewWithExperience } from '../src/owl-core.ts'
+import { coach, review, reviewNotebookDoubt, reviewWithExperience } from '../src/owl-core.ts'
 import {
   SUPPORTED_RENDER_STRATEGIES,
   createExperienceState,
+  deriveMisconceptions,
   hasEquationReveal,
   retrieveLesson,
   summarizeExperience,
@@ -333,5 +334,347 @@ describe('Milestone 2A integration: progressive solution help & leak prevention'
       { equation: '2x + 3 = 11', english: true },
     )
     assert.equal(coachReply?.topic, 'balance')
+  })
+})
+
+describe('Phase D-Fix: Notebook doubt handoff integrated with ExperienceState', () => {
+  it('records experience episode on unknown-operation Notebook handoff, escalates to visual on repeat, and attributes outcome to strategyShown', () => {
+    let session = createExperienceState()
+
+    // 1. First one-sided mistake handed off from Notebook with operation='unknown'
+    //    (Notebook builds claim='check 2x = 11', submitted='2x = 11').
+    const nb1 = reviewNotebookDoubt(
+      {
+        base: '2x + 3 = 11',
+        claim: 'check 2x = 11',
+        submitted: '2x = 11',
+        operation: 'unknown',
+        amount: '',
+        english: true,
+      },
+      session,
+      { attemptId: 'nb-1', ts: 10 },
+    )
+    session = nb1.experience
+    assert.equal(nb1.attemptInput, '2x = 11')
+    assert.equal(nb1.usedNotebookFeedback, false)
+    assert.equal(nb1.duplicate, false)
+    assert.equal(nb1.episode.errorClass, 'one_sided_op')
+    assert.equal(nb1.episode.strategyShown, 'guide_question')
+    assert.equal(nb1.visualScenes, null)
+    assert.equal(session.episodes.length, 1)
+
+    // 2. Repeated same one-sided error handed off from Notebook -> escalates to real 4-scene balance_unbalanced!
+    const nb2 = reviewNotebookDoubt(
+      {
+        base: '2x + 3 = 11',
+        claim: 'check 2x = 11',
+        submitted: '2x = 11',
+        operation: 'unknown',
+        amount: '',
+        english: true,
+      },
+      session,
+      { attemptId: 'nb-2', ts: 20 },
+    )
+    session = nb2.experience
+    assert.equal(nb2.decision.renderedStrategy, 'balance_unbalanced')
+    assert.equal(nb2.episode.strategyShown, 'balance_unbalanced')
+    assert.equal(nb2.reply.visual, true)
+    assert.equal(nb2.visualScenes?.length, 4)
+    assert.equal(nb2.outcomeEvent?.outcome, 'repeated_same')
+    assert.equal(nb2.outcomeEvent?.strategyId, 'guide_question')
+    assert.ok(nb2.rationale && /visually/i.test(nb2.rationale))
+
+    // 3. Subsequent correct step in chat attributes resolution strictly to balance_unbalanced.
+    const fix = reviewWithExperience(
+      'subtract 3 from both sides, 2x = 8',
+      { equation: '2x + 3 = 11', english: true },
+      session,
+      undefined,
+      { attemptId: 'chat-fix-1', ts: 30 },
+    )
+    assert.equal(fix.advance, '2x = 8')
+    assert.equal(fix.outcomeEvent?.outcome, 'resolved')
+    assert.equal(fix.outcomeEvent?.strategyId, 'balance_unbalanced')
+  })
+
+  it('preserves existing Notebook feedback, attributes non-visually, and never counts assisted feedback as independent success', () => {
+    let session = createExperienceState()
+
+    // Known operation with arithmetic slip: notebookFeedback returns worked comparison (2x = 8).
+    const nb = reviewNotebookDoubt(
+      {
+        base: '2x + 3 = 11',
+        claim: 'subtract 3 from both sides, 2x = 9',
+        submitted: '2x = 9',
+        operation: 'subtract',
+        amount: '3',
+        english: true,
+      },
+      session,
+      { attemptId: 'nb-arith-1', ts: 10 },
+    )
+    session = nb.experience
+    assert.equal(nb.usedNotebookFeedback, true)
+    assert.equal(nb.attemptInput, 'subtract 3 from both sides, 2x = 9')
+    assert.equal(nb.assisted, true)
+    assert.equal(nb.reply.quiz, false)
+    assert.equal(nb.reply.visual, false)
+    assert.equal(nb.visualScenes, null)
+    assert.match(nb.reply.text, /corrected equation below/i)
+    assert.equal(nb.reply.rows.some((r) => r.math === '2x = 8'), true)
+    assert.equal(nb.episode.errorClass, 'arithmetic_slip')
+    assert.equal(nb.episode.assisted, true)
+    assert.equal(nb.episode.strategyShown, 'worked_micro_step')
+
+    // Subsequent resolution attributes strictly to the non-visual strategy actually shown.
+    const fix = reviewWithExperience(
+      'subtract 3 from both sides, 2x = 8',
+      { equation: '2x + 3 = 11', english: true },
+      session,
+      undefined,
+      { attemptId: 'nb-arith-fix', ts: 20 },
+    )
+    assert.equal(fix.outcomeEvent?.outcome, 'resolved')
+    assert.equal(fix.outcomeEvent?.strategyId, 'worked_micro_step')
+  })
+
+  it('prevents duplicate experience episodes when the same Notebook attemptId is replayed', () => {
+    const start = createExperienceState()
+    const first = reviewNotebookDoubt(
+      {
+        base: '2x + 3 = 11',
+        claim: 'check 2x = 11',
+        submitted: '2x = 11',
+        operation: 'unknown',
+        amount: '',
+        english: true,
+      },
+      start,
+      { attemptId: 'nb-dup-1', ts: 100 },
+    )
+    const replay = reviewNotebookDoubt(
+      {
+        base: '2x + 3 = 11',
+        claim: 'check 2x = 11',
+        submitted: '2x = 11',
+        operation: 'unknown',
+        amount: '',
+        english: true,
+      },
+      first.experience,
+      { attemptId: 'nb-dup-1', ts: 101 },
+    )
+
+    assert.equal(first.duplicate, false)
+    assert.equal(replay.duplicate, true)
+    assert.equal(replay.experience.episodes.length, 1)
+    assert.equal(replay.experience.outcomes.length, 0)
+    assert.strictEqual(replay.experience, first.experience)
+    assert.equal(replay.episode.id, first.episode.id)
+  })
+
+  it('handles starting-line handoff (Line 1, base === submitted, operation=unknown) as guidance without false unchanged misconception', () => {
+    const start = createExperienceState()
+    const res = reviewNotebookDoubt(
+      {
+        base: '2x + 3 = 11',
+        claim: 'check 2x + 3 = 11',
+        submitted: '2x + 3 = 11',
+        operation: 'unknown',
+        amount: '',
+        english: true,
+      },
+      start,
+      { attemptId: 'nb-line1-1', ts: 10 },
+    )
+
+    assert.equal(res.attemptInput, '2x + 3 = 11')
+    assert.equal(res.usedNotebookFeedback, false)
+    assert.equal(res.reply.topic, 'next')
+    assert.equal(res.reply.quiz, false)
+    assert.equal(res.advance, undefined)
+    assert.equal(res.assisted, true)
+    assert.equal(res.visualScenes, null)
+    assert.notEqual(res.episode.errorClass, 'unchanged')
+    assert.notEqual(res.episode.verdict, 'incorrect')
+    assert.equal(res.episode.attempt.includes('='), false)
+    assert.equal(res.outcomeEvent, null)
+    assert.equal(res.experience.outcomes.length, 0)
+    assert.deepEqual(deriveMisconceptions(res.experience), {})
+    assert.equal(summarizeExperience(res.experience).verifiedSteps, 0)
+
+    // Subsequent Step 2+ genuine mistake still classifies and escalates normally.
+    const step2 = reviewNotebookDoubt(
+      {
+        base: '2x + 3 = 11',
+        claim: 'check 2x = 11',
+        submitted: '2x = 11',
+        operation: 'unknown',
+        amount: '',
+        english: true,
+      },
+      res.experience,
+      { attemptId: 'nb-line2-1', ts: 20 },
+    )
+    assert.equal(step2.episode.errorClass, 'one_sided_op')
+    assert.equal(step2.episode.verdict, 'incorrect')
+    assert.equal(step2.outcomeEvent, null)
+  })
+
+  it('uses raw submitted equation without synthetic check prefix for simplify and swap operations', () => {
+    const start = createExperienceState()
+
+    const simp = reviewNotebookDoubt(
+      {
+        base: '3(x + 2) = x + 14',
+        claim: 'check 3x + 2 = x + 14',
+        submitted: '3x + 2 = x + 14',
+        operation: 'simplify',
+        amount: '',
+        english: true,
+      },
+      start,
+      { attemptId: 'nb-simp-1', ts: 10 },
+    )
+    assert.equal(simp.attemptInput, '3x + 2 = x + 14')
+    assert.equal(simp.attemptInput.startsWith('check '), false)
+    assert.equal(simp.episode.attempt, '3x + 2 = x + 14')
+    assert.equal(simp.usedNotebookFeedback, true)
+    assert.equal(simp.reply.quiz, false)
+    assert.equal(simp.assisted, true)
+    assert.equal(simp.reply.rows.some((r) => r.math === '3x + 6 = x + 14'), true)
+
+    const swp = reviewNotebookDoubt(
+      {
+        base: '11 = 2x + 3',
+        claim: 'check 2x - 3 = 11',
+        submitted: '2x - 3 = 11',
+        operation: 'swap',
+        amount: '',
+        english: true,
+      },
+      start,
+      { attemptId: 'nb-swap-1', ts: 20 },
+    )
+    assert.equal(swp.attemptInput, '2x - 3 = 11')
+    assert.equal(swp.attemptInput.startsWith('check '), false)
+    assert.equal(swp.episode.attempt, '2x - 3 = 11')
+    assert.equal(swp.usedNotebookFeedback, true)
+    assert.equal(swp.reply.quiz, false)
+    assert.equal(swp.assisted, true)
+    assert.equal(swp.reply.rows.some((r) => r.math === '2x + 3 = 11'), true)
+  })
+
+  it('handles valid syntactic simplify handoff without false unchanged misconception or independent credit, while keeping genuine unchanged and Hinglish support intact', () => {
+    const start = createExperienceState()
+
+    // 1. Valid bracket expansion handed off as simplify (English)
+    const validEn = reviewNotebookDoubt(
+      {
+        base: '3(x + 2) = x + 14',
+        claim: 'check 3x + 6 = x + 14',
+        submitted: '3x + 6 = x + 14',
+        operation: 'simplify',
+        amount: '',
+        english: true,
+      },
+      start,
+      { attemptId: 'nb-vsimp-en', ts: 10 },
+    )
+    assert.equal(validEn.attemptInput, '3x + 6 = x + 14')
+    assert.equal(validEn.usedNotebookFeedback, false)
+    assert.equal(validEn.reply.topic, 'next')
+    assert.equal(validEn.reply.quiz, false)
+    assert.equal(validEn.assisted, true)
+    assert.equal(validEn.advance, undefined)
+    assert.notEqual(validEn.episode.errorClass, 'unchanged')
+    assert.notEqual(validEn.episode.verdict, 'incorrect')
+    assert.equal(validEn.outcomeEvent, null)
+    assert.deepEqual(deriveMisconceptions(validEn.experience), {})
+    assert.equal(summarizeExperience(validEn.experience).verifiedSteps, 0)
+
+    // 2. Valid bracket expansion handed off as simplify in Hinglish (english: false)
+    const validHi = reviewNotebookDoubt(
+      {
+        base: '3(x + 2) = x + 14',
+        claim: 'check 3x + 6 = x + 14',
+        submitted: '3x + 6 = x + 14',
+        operation: 'simplify',
+        amount: '',
+        english: false,
+      },
+      start,
+      { attemptId: 'nb-vsimp-hi', ts: 15 },
+    )
+    assert.equal(validHi.reply.topic, 'next')
+    assert.equal(validHi.reply.quiz, false)
+    assert.equal(validHi.assisted, true)
+    assert.notEqual(validHi.episode.errorClass, 'unchanged')
+    assert.notEqual(validHi.episode.verdict, 'incorrect')
+    assert.equal(summarizeExperience(validHi.experience).verifiedSteps, 0)
+
+    // 3. Incorrect simplify -> valid simplify handoff -> next verified step preserves strategy attribution
+    const wrongSimp = reviewNotebookDoubt(
+      {
+        base: '3(x + 2) = x + 14',
+        claim: 'check 3x + 2 = x + 14',
+        submitted: '3x + 2 = x + 14',
+        operation: 'simplify',
+        amount: '',
+        english: true,
+      },
+      start,
+      { attemptId: 'nb-wsimp-1', ts: 20 },
+    )
+    assert.equal(wrongSimp.usedNotebookFeedback, true)
+    assert.equal(wrongSimp.episode.verdict, 'incorrect')
+    const shownAfterWrong = wrongSimp.episode.strategyShown
+
+    const afterValidSimp = reviewNotebookDoubt(
+      {
+        base: '3(x + 2) = x + 14',
+        claim: 'check 3x + 6 = x + 14',
+        submitted: '3x + 6 = x + 14',
+        operation: 'simplify',
+        amount: '',
+        english: true,
+      },
+      wrongSimp.experience,
+      { attemptId: 'nb-vsimp-2', ts: 30 },
+    )
+    assert.equal(afterValidSimp.outcomeEvent, null)
+    assert.equal(summarizeExperience(afterValidSimp.experience).verifiedSteps, 0)
+
+    const resolvedNext = reviewWithExperience(
+      'subtract x from both sides, 2x + 6 = 14',
+      { equation: '3x + 6 = x + 14', english: true },
+      afterValidSimp.experience,
+      undefined,
+      { attemptId: 'chat-after-simp', ts: 40 },
+    )
+    assert.equal(resolvedNext.advance, '2x + 6 = 14')
+    assert.equal(resolvedNext.outcomeEvent?.outcome, 'resolved')
+    assert.equal(resolvedNext.outcomeEvent?.strategyId, shownAfterWrong)
+
+    // 4. Genuine unchanged submissions with operation='simplify' remain classified as unchanged
+    for (const [idx, eq] of ['2x + 3 = 11', '3(x + 2) = x + 14'].entries()) {
+      const unch = reviewNotebookDoubt(
+        {
+          base: eq,
+          claim: `check ${eq}`,
+          submitted: eq,
+          operation: 'simplify',
+          amount: '',
+          english: true,
+        },
+        start,
+        { attemptId: `nb-unch-${idx}`, ts: 50 + idx },
+      )
+      assert.equal(unch.episode.errorClass, 'unchanged')
+      assert.equal(unch.episode.verdict, 'incorrect')
+      assert.equal(unch.usedNotebookFeedback, false)
+    }
   })
 })

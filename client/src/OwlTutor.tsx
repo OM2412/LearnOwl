@@ -1,9 +1,8 @@
 import Guide from './Guide'
 import './classroom.css'
-import {notebookFeedback} from './notebook-feedback'
 import Notebook from './Notebook'
 import {DEFAULT_READINESS, getReadiness, requestCoach as fetchCoach, type Readiness} from './api'
-import {review,reviewWithExperience,coach} from './owl-core'
+import {reviewNotebookDoubt,reviewWithExperience,coach} from './owl-core'
 import {
   abandonTransfer,
   buildSessionSummary,
@@ -302,9 +301,28 @@ export default function OwlTutor(props:Props){
     <Notebook en={en} vision={service.vision} onUse={(base,question,claim,submitted,operation,amount)=>{
       change('learn')
       cancelPlan()
-      const result=review(claim,{equation:base,english:en})
+      const attemptId=`nb-${++nextSubmissionId}`
+      const result=reviewNotebookDoubt(
+        {base,claim,submitted,operation,amount,english:en},
+        experienceRef.current,
+        {attemptId},
+      )
+      experienceRef.current=result.experience
+      setExperience(result.experience)
       setEquationOverride({base:props.equation,value:base})
-      setLog([{q:claim,r:notebookFeedback(base,submitted,operation,amount,en)??result.reply,cloud:false}])
+      setLog([
+        ...log.slice(-5),
+        {
+          q:result.attemptInput,
+          r:result.reply,
+          cloud:false,
+          rationale:result.rationale,
+          canReveal:result.canRevealSolution,
+          revealed:result.revealedSolution,
+          hintStage:result.hintStage,
+          visualScenes:result.visualScenes,
+        },
+      ])
       setDraft(question)
       setSerial(n=>n+1)
     }}/>
